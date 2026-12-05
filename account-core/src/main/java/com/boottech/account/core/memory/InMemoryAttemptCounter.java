@@ -9,9 +9,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.ResendPolicy;
 import com.boottech.account.core.port.AttemptCounterPort;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ResendPolicy;
 
 /** In-memory {@link AttemptCounterPort} for tests and single-node use. Not shared between processes. */
 public class InMemoryAttemptCounter implements AttemptCounterPort {

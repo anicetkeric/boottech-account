@@ -17,6 +17,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+import com.boottech.account.core.model.IssuedLink;
 import com.boottech.account.core.support.Fixture;
 
 import static org.assertj.core.api.Assertions.assertThat;

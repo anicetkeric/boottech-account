@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.service;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -10,8 +10,12 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.boottech.account.core.crypto.Hashing;
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.IssuedLink;
+import com.boottech.account.core.model.VerifyResult;
 import com.boottech.account.core.port.AttemptCounterPort;
 import com.boottech.account.core.support.Fixture;
 

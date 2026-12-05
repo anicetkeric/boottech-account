@@ -10,11 +10,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.boottech.account.core.AccountRecord;
-import com.boottech.account.core.AccountStatus;
-import com.boottech.account.core.AccountUser;
-import com.boottech.account.core.VerificationMail;
-import com.boottech.account.core.WelcomeMail;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
+import com.boottech.account.core.model.AccountUser;
+import com.boottech.account.core.model.VerificationMail;
+import com.boottech.account.core.model.WelcomeMail;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
 import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;

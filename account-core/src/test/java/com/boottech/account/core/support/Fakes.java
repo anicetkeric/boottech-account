@@ -8,11 +8,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.boottech.account.core.AccountEvent;
-import com.boottech.account.core.AccountRecord;
-import com.boottech.account.core.AccountUser;
-import com.boottech.account.core.VerificationMail;
-import com.boottech.account.core.WelcomeMail;
+import com.boottech.account.core.model.AccountEvent;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountUser;
+import com.boottech.account.core.model.VerificationMail;
+import com.boottech.account.core.model.WelcomeMail;
 import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;

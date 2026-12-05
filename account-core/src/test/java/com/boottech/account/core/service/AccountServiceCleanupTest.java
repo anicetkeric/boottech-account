@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.service;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -9,6 +9,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.boottech.account.core.model.AccountStatus;
+import com.boottech.account.core.model.IssuedLink;
+import com.boottech.account.core.port.PendingAccountDeleter;
 import com.boottech.account.core.support.Fixture;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import com.boottech.account.core.AccountService;
-import com.boottech.account.core.VerifyResult;
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.model.VerifyResult;
+import com.boottech.account.core.service.AccountService;
 import com.boottech.account.web.dto.VerifyEmailRequest;
 import com.boottech.core.constant.MessageConstants;
 import com.boottech.core.exceptions.BadRequestException;

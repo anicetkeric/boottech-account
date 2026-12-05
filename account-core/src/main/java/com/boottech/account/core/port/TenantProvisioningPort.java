@@ -3,7 +3,7 @@
  */
 package com.boottech.account.core.port;
 
-import com.boottech.account.core.AccountRecord;
+import com.boottech.account.core.model.AccountRecord;
 
 /** Product work after the directory user is enabled and the record is {@code ACTIVE}. */
 public interface TenantProvisioningPort {

@@ -3,8 +3,8 @@
  */
 package com.boottech.account.core.port;
 
-import com.boottech.account.core.VerificationMail;
-import com.boottech.account.core.WelcomeMail;
+import com.boottech.account.core.model.VerificationMail;
+import com.boottech.account.core.model.WelcomeMail;
 
 /** Sends the emails. The product builds the link: the library never knows a URL. */
 public interface VerificationMailPort {

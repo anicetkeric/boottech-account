@@ -14,9 +14,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.ResendPolicy;
 import com.boottech.account.core.port.AttemptCounterPort;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ResendPolicy;
 
 /**
  * {@link AttemptCounterPort} on Redis: each step is one Lua script, so concurrent requests on several nodes see one

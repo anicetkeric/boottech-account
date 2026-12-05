@@ -18,8 +18,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import lombok.extern.slf4j.Slf4j;
 
-import com.boottech.account.core.AccountService;
-import com.boottech.account.core.AccountSettings;
 import com.boottech.account.core.memory.InMemoryAttemptCounter;
 import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
@@ -29,6 +27,8 @@ import com.boottech.account.core.port.PasswordPolicyPort;
 import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;
 import com.boottech.account.core.port.VerificationMailPort;
+import com.boottech.account.core.service.AccountService;
+import com.boottech.account.core.settings.AccountSettings;
 import com.boottech.account.core.token.VerificationTokenService;
 import com.boottech.account.starter.event.CloudEventAccountEventPublisher;
 import com.boottech.account.starter.iam.KeycloakUserDirectoryAdapter;

@@ -18,9 +18,9 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
-import com.boottech.account.core.AccountSettings;
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.settings.AccountSettings;
 
 /**
  * Signs and validates the link token: JWT HS512, claims {@code sub} (user id), {@code jti} (nonce), {@code process},

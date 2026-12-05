@@ -8,15 +8,15 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-import com.boottech.account.core.AccountService;
-import com.boottech.account.core.AccountSettings;
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.CreateAccount;
-import com.boottech.account.core.IssuedLink;
-import com.boottech.account.core.ProcessSettings;
-import com.boottech.account.core.ResendPolicy;
 import com.boottech.account.core.memory.InMemoryAttemptCounter;
+import com.boottech.account.core.model.CreateAccount;
+import com.boottech.account.core.model.IssuedLink;
 import com.boottech.account.core.port.PasswordPolicyPort;
+import com.boottech.account.core.service.AccountService;
+import com.boottech.account.core.settings.AccountSettings;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ProcessSettings;
+import com.boottech.account.core.settings.ResendPolicy;
 import com.boottech.account.core.token.VerificationTokenService;
 
 /** Wires {@link AccountService} on in-memory ports. */

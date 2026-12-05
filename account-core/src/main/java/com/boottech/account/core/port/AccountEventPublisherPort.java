@@ -3,7 +3,7 @@
  */
 package com.boottech.account.core.port;
 
-import com.boottech.account.core.AccountEvent;
+import com.boottech.account.core.model.AccountEvent;
 
 /** Publishes the events. Payload: record id, process, organization. No email, no token. */
 public interface AccountEventPublisherPort {

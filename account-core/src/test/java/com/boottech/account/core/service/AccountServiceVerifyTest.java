@@ -1,15 +1,22 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.service;
 
 import java.time.Duration;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.boottech.account.core.crypto.Hashing;
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.model.AccountEvent;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
+import com.boottech.account.core.model.CreateAccount;
+import com.boottech.account.core.model.IssuedLink;
+import com.boottech.account.core.model.VerifyResult;
 import com.boottech.account.core.support.Fixture;
 
 import static org.assertj.core.api.Assertions.assertThat;

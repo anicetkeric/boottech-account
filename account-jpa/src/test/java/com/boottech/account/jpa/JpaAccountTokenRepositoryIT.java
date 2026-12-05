@@ -14,8 +14,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
-import com.boottech.account.core.AccountRecord;
-import com.boottech.account.core.AccountStatus;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
 
 import static org.assertj.core.api.Assertions.assertThat;

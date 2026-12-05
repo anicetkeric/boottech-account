@@ -19,8 +19,8 @@ import org.springframework.orm.jpa.hibernate.HibernateExceptionTranslator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.boottech.account.core.AccountRecord;
-import com.boottech.account.core.AccountStatus;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
 
 /**

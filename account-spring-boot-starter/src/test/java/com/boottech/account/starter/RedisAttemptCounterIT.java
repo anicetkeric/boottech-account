@@ -28,10 +28,10 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.ResendPolicy;
 import com.boottech.account.core.port.AttemptCounterPort.Outcome;
 import com.boottech.account.core.port.AttemptCounterPort.Result;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ResendPolicy;
 import com.boottech.account.starter.redis.RedisAttemptCounter;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import com.boottech.account.core.AccountRecord;
-import com.boottech.account.core.AccountStatus;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
 
 public class InMemoryRepository implements AccountTokenRepositoryPort {

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.service;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -10,16 +10,29 @@ import java.util.UUID;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.boottech.account.core.crypto.Hashing;
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.model.AcceptResult;
+import com.boottech.account.core.model.AccountEvent;
+import com.boottech.account.core.model.AccountRecord;
+import com.boottech.account.core.model.AccountStatus;
+import com.boottech.account.core.model.AccountUser;
+import com.boottech.account.core.model.CreateAccount;
+import com.boottech.account.core.model.IssuedLink;
+import com.boottech.account.core.model.VerificationMail;
+import com.boottech.account.core.model.VerifyResult;
+import com.boottech.account.core.model.WelcomeMail;
 import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.account.core.port.AccountTokenRepositoryPort;
 import com.boottech.account.core.port.AttemptCounterPort;
 import com.boottech.account.core.port.NonceGenerator;
 import com.boottech.account.core.port.PasswordPolicyPort;
+import com.boottech.account.core.port.PendingAccountDeleter;
 import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;
 import com.boottech.account.core.port.VerificationMailPort;
+import com.boottech.account.core.settings.AccountSettings;
 import com.boottech.account.core.token.TokenClaims;
 import com.boottech.account.core.token.VerificationTokenService;
 

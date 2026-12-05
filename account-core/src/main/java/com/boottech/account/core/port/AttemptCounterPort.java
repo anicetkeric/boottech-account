@@ -6,8 +6,8 @@ package com.boottech.account.core.port;
 import java.time.Instant;
 import java.util.Optional;
 
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.ResendPolicy;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ResendPolicy;
 
 /**
  * Atomic counters, keyed by a hash (never a clear email or token). Each method is one atomic step so that a Redis

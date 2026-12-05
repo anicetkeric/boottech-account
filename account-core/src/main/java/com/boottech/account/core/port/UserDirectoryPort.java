@@ -3,7 +3,7 @@
  */
 package com.boottech.account.core.port;
 
-import com.boottech.account.core.AccountUser;
+import com.boottech.account.core.model.AccountUser;
 
 /** The user directory (Keycloak). */
 public interface UserDirectoryPort {

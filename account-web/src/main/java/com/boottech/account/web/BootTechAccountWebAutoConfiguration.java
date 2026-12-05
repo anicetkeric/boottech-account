@@ -14,8 +14,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.web.servlet.DispatcherServlet;
 
-import com.boottech.account.core.AccountService;
-import com.boottech.account.core.AccountSettings;
+import com.boottech.account.core.service.AccountService;
+import com.boottech.account.core.settings.AccountSettings;
 import com.boottech.account.starter.BootTechAccountAutoConfiguration;
 import com.boottech.web.annotation.ApiController;
 

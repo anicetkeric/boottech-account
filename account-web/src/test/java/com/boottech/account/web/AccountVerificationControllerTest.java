@@ -21,9 +21,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import com.boottech.account.core.AccountService;
-import com.boottech.account.core.CreateAccount;
-import com.boottech.account.core.IssuedLink;
+import com.boottech.account.core.model.CreateAccount;
+import com.boottech.account.core.model.IssuedLink;
+import com.boottech.account.core.service.AccountService;
 import com.boottech.account.starter.BootTechAccountAutoConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;

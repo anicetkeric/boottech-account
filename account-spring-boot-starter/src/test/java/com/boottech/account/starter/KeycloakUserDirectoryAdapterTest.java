@@ -8,7 +8,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.boottech.account.core.AccountUser;
+import com.boottech.account.core.model.AccountUser;
 import com.boottech.account.starter.iam.KeycloakUserDirectoryAdapter;
 import com.boottech.iam.model.UserIAM;
 import com.boottech.iam.port.UserIAMPort;

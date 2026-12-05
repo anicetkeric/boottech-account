@@ -7,7 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.boottech.account.core.AccountEvent;
+import com.boottech.account.core.model.AccountEvent;
 import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.event.CloudEventHelper;
 

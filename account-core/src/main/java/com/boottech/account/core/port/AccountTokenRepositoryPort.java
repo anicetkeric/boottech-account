@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import com.boottech.account.core.AccountRecord;
+import com.boottech.account.core.model.AccountRecord;
 
 /** Persistence of {@link AccountRecord}. Implemented by {@code account-jpa} or by the product. */
 public interface AccountTokenRepositoryPort {

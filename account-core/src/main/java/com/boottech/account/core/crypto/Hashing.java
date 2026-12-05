@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.crypto;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

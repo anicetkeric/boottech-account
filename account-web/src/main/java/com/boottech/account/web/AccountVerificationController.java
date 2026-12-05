@@ -20,8 +20,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-import com.boottech.account.core.AccountService;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.service.AccountService;
 import com.boottech.account.web.dto.AcceptInvitationRequest;
 import com.boottech.account.web.dto.AccountMessageResponse;
 import com.boottech.account.web.dto.ResendVerificationRequest;

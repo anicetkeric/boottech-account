@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 BootTech Solutions. All rights reserved.
  */
-package com.boottech.account.core;
+package com.boottech.account.core.token;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test;
 
 import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.settings.AccountSettings;
+import com.boottech.account.core.settings.ProcessSettings;
 import com.boottech.account.core.support.Fixture;
-import com.boottech.account.core.token.TokenClaims;
-import com.boottech.account.core.token.VerificationTokenService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

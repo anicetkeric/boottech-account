@@ -40,6 +40,10 @@ Artifacts are `boottech-account-<folder>`.
 ## Rules
 
 - **One root package per module**: `com.boottech.account.<module>`. Never put classes of two modules in the same package.
+- **`account-core` packages**: `model` (record, user, inputs/results, mails, events), `settings`, `service`
+  (`AccountService`), `port` (+ the cleanup SPI), `token`, `crypto`, `error`, `memory`. No class in the root package;
+  no cycle; `model`, `settings`, `crypto`, `error` depend on no other core package; only `service` uses `token`
+  (`AccountCorePackagesTest`).
 - **`account-core` imports no Spring, Keycloak, JPA, Hibernate, Redis or `boottech-*` class**: only ports. Enforced by
   `AccountCoreIsolationTest` (ArchUnit); do not weaken it.
 - **No business logic of one product**: no `branch`, `garage`, `tenant`, `gamos`, chart of accounts, signup field in any class

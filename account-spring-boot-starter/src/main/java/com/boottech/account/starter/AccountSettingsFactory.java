@@ -13,10 +13,10 @@ import org.springframework.core.env.Profiles;
 
 import lombok.extern.slf4j.Slf4j;
 
-import com.boottech.account.core.AccountSettings;
-import com.boottech.account.core.AttemptPolicy;
-import com.boottech.account.core.ProcessSettings;
-import com.boottech.account.core.ResendPolicy;
+import com.boottech.account.core.settings.AccountSettings;
+import com.boottech.account.core.settings.AttemptPolicy;
+import com.boottech.account.core.settings.ProcessSettings;
+import com.boottech.account.core.settings.ResendPolicy;
 
 /**
  * Builds {@link AccountSettings} from {@code boottech.account.*}. Every invalid value fails at startup, never at the

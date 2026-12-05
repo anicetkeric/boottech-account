@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
 import lombok.Getter;
 import lombok.Setter;
 
-import com.boottech.account.core.AccountStatus;
+import com.boottech.account.core.model.AccountStatus;
 
 /**
  * Row of the verification table ({@value #DEFAULT_TABLE} unless {@code boottech.account.jpa.table-name} says
