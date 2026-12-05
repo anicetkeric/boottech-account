@@ -11,8 +11,7 @@ invitation acceptance. Each product keeps its own routes, emails, tenant provisi
 | `account-core` | built | Pure domain: verification record, signed link token (single current link), verify, accept invitation, neutral resend, cleanup, ports |
 | `account-spring-boot-starter` | built | Auto-configuration of `AccountService` from `boottech.account.*`, default adapters (Keycloak, Redis counters, CloudEvents) |
 | `account-jpa` | built | PostgreSQL persistence of the verification record (`account_verification`) and its Liquibase changelog |
-
-A later part adds `account-web`.
+| `account-web` | built | The three public routes, defined once for every product, off by default |
 
 ## Starter
 
@@ -65,6 +64,35 @@ Table `account_verification`: `id`, `user_id` (unique), `email_hash` (SHA-256 he
 `resend_count`, `created_at`, `updated_at`, `version`, `context` (jsonb). Index `(process, status, created_at)` for
 the cleanup. Each call runs in a transaction (joining the caller's); a save with a stale `version` throws
 `OptimisticLockingFailureException`, a duplicate user or email `DataIntegrityViolationException`.
+
+## account-web
+
+Add `boottech-account-web` (it brings the starter) and enable it:
+
+```yaml
+boottech:
+  account:
+    web:
+      enabled: true                       # default false: no route at all
+      base-path: /accounts                # required when enabled; starts with '/', no trailing '/'
+      verify-process: OWNER_REGISTRATION  # must be a configured process
+      accept-process: USER_INVITATION     # must be a configured process
+```
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| POST | `{base-path}/verify-email` | `{ token }` | `200 { message }` (also for the same link again); `400` `ERROR_TOKEN_INVALID`, `ERROR_EMAIL_VERIFICATION_NOT_FOUND`, `ERROR_EMAIL_VERIFICATION_INVALID_STATE` |
+| POST | `{base-path}/resend-verification` | `{ email }` | `200` neutral `{ message }` for a known or unknown address, a failed send included; `429` with the end of the lock |
+| POST | `{base-path}/accept-invitation` | `{ token, newPassword }` | `200 { message }` (also for the same link again); `400` `ERROR_TOKEN_INVALID`, `ERROR_INVALID_PASSWORD`; `429` after 5 failed attempts |
+
+All three are `@NotIdempotent`. Errors are `boottech-core` exceptions rendered by the product's `BaseControllerAdvice`
+(the library ships no advice); messages are resolved by the product's `Translator` (`messages*.properties` of
+`boottech-core`). A concurrent save of the same record (`OptimisticLockingFailureException`) is retried once and
+answers like a second click.
+
+The product still: makes the paths public (inject `AccountWebPaths` and use `paths.toArray()` in its permit-all list),
+declares them at the gateway, limits per IP, and writes no controller for these routes (it may keep them in its
+OpenAPI contract without generating a controller from them, D16).
 
 ## Build
 

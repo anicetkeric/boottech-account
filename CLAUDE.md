@@ -33,8 +33,9 @@ Needs a JDK 25 (`JAVA_HOME`). `boottech-parent` and `boottech-dependencies` must
 | `account-core` | `boottech-account-core` | Pure domain: record, token, rules, ports. Package `com.boottech.account.core` |
 | `account-spring-boot-starter` | `boottech-account-spring-boot-starter` | Auto-configuration, `boottech.account.*`, Keycloak / Redis / CloudEvents adapters. Package `com.boottech.account.starter` |
 | `account-jpa` | `boottech-account-jpa` | PostgreSQL adapter of `AccountTokenRepositoryPort`, table `account_verification`, Liquibase changelog. Package `com.boottech.account.jpa` |
+| `account-web` | `boottech-account-web` | The three public routes (`verify-email`, `resend-verification`, `accept-invitation`), off by default. Package `com.boottech.account.web` |
 
-Artifacts are `boottech-account-<folder>`. `account-web` is added by a later part.
+Artifacts are `boottech-account-<folder>`.
 
 ## Rules
 
@@ -55,5 +56,8 @@ Artifacts are `boottech-account-<folder>`. `account-web` is added by a later par
   the product) and no `@EntityScan` (it would replace the product's): it uses `EntityManager` and adds its package to
   the auto-configuration packages. The DDL lives only in the Liquibase changelog, checked by `ddl-auto=validate` in
   the ITs.
+- `account-web` ships **no** `@ControllerAdvice`: refusals become `boottech-core` exceptions (`AccountErrorTranslator`)
+  rendered by the product's `BaseControllerAdvice`; messages are `MessageConstants` keys through `Translator`. No
+  route unless `boottech.account.web.enabled=true` (`AccountWebIsolationTest`, `AccountWebAutoConfigurationTest`).
 - Tests: `*Test` unit tests on in-memory ports, no container; `*IT` (failsafe) for Testcontainers.
 - `boottech-bom` is read-only from this repository.

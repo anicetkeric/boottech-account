@@ -17,6 +17,7 @@
     <module>account-core</module>
     <module>account-spring-boot-starter</module>
     <module>account-jpa</module>
+    <module>account-web</module>
   </modules>
   <properties>
     <!-- ArchUnit is not managed by boottech-dependencies -->
@@ -37,6 +38,11 @@
       <dependency>
         <groupId>com.boottech</groupId>
         <artifactId>boottech-account-spring-boot-starter</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-account-web</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

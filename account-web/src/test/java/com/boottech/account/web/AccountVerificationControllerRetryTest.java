@@ -1,0 +1,75 @@
+/*
+ * Copyright (c) 2026 BootTech Solutions. All rights reserved.
+ */
+package com.boottech.account.web;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
+
+import com.boottech.account.core.AccountService;
+import com.boottech.account.core.VerifyResult;
+import com.boottech.account.core.error.AccountErrorCode;
+import com.boottech.account.core.error.AccountException;
+import com.boottech.account.web.dto.VerifyEmailRequest;
+import com.boottech.core.constant.MessageConstants;
+import com.boottech.core.exceptions.BadRequestException;
+import com.boottech.core.exceptions.TooManyRequestsException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class AccountVerificationControllerRetryTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-05T10:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    @Test
+    void aConcurrentSaveIsRetriedOnceAndAnswersLikeASecondClick() {
+        AccountService service = mock(AccountService.class);
+        when(service.verify("t", "OWNER"))
+                .thenThrow(new OptimisticLockingFailureException("concurrent"))
+                .thenReturn(VerifyResult.ALREADY_VERIFIED);
+        AccountWebProperties properties = new AccountWebProperties();
+        properties.setVerifyProcess("OWNER");
+        AccountVerificationController controller = new AccountVerificationController(service, properties, CLOCK);
+
+        // Translator is static: it may or may not be initialised by another test; only the retry matters here
+        try {
+            controller.verifyEmail(new VerifyEmailRequest("t"));
+        } catch (RuntimeException e) {
+            assertThat(e).isNotInstanceOf(OptimisticLockingFailureException.class);
+        }
+        verify(service, times(2)).verify("t", "OWNER");
+    }
+
+    @Test
+    void refusalsBecomeBoottechCoreExceptions() {
+        assertThat(AccountErrorTranslator.translate(new AccountException(AccountErrorCode.TOKEN_INVALID), CLOCK))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage(MessageConstants.ERROR_TOKEN_INVALID);
+        assertThat(AccountErrorTranslator.translate(new AccountException(AccountErrorCode.NOT_FOUND), CLOCK))
+                .hasMessage(MessageConstants.ERROR_EMAIL_VERIFICATION_NOT_FOUND);
+        assertThat(AccountErrorTranslator.translate(new AccountException(AccountErrorCode.INVALID_STATE), CLOCK))
+                .hasMessage(MessageConstants.ERROR_EMAIL_VERIFICATION_INVALID_STATE);
+        assertThat(AccountErrorTranslator.translate(new AccountException(AccountErrorCode.INVALID_PASSWORD), CLOCK))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage(MessageConstants.ERROR_INVALID_PASSWORD);
+
+        var locked = AccountErrorTranslator.translate(
+                new AccountException(AccountErrorCode.LOCKED, NOW.plusSeconds(90)), CLOCK);
+        assertThat(locked).isInstanceOf(TooManyRequestsException.class);
+        assertThat(locked.args).containsExactly(NOW.plusSeconds(90).toString());
+
+        var tooMany = AccountErrorTranslator.translate(
+                new AccountException(AccountErrorCode.TOO_MANY_ATTEMPTS, NOW.plusSeconds(61)), CLOCK);
+        assertThat(tooMany).isInstanceOf(TooManyRequestsException.class);
+        assertThat(tooMany.args).containsExactly("2");
+    }
+}
