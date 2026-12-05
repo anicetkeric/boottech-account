@@ -32,8 +32,9 @@ Needs a JDK 25 (`JAVA_HOME`). `boottech-parent` and `boottech-dependencies` must
 |---|---|---|
 | `account-core` | `boottech-account-core` | Pure domain: record, token, rules, ports. Package `com.boottech.account.core` |
 | `account-spring-boot-starter` | `boottech-account-spring-boot-starter` | Auto-configuration, `boottech.account.*`, Keycloak / Redis / CloudEvents adapters. Package `com.boottech.account.starter` |
+| `account-jpa` | `boottech-account-jpa` | PostgreSQL adapter of `AccountTokenRepositoryPort`, table `account_verification`, Liquibase changelog. Package `com.boottech.account.jpa` |
 
-Artifacts are `boottech-account-<folder>`. `account-jpa` and `account-web` are added by later parts.
+Artifacts are `boottech-account-<folder>`. `account-web` is added by a later part.
 
 ## Rules
 
@@ -50,5 +51,9 @@ Artifacts are `boottech-account-<folder>`. `account-jpa` and `account-web` are a
 - Starter: every default adapter is `@ConditionalOnMissingBean` (the product's bean wins); `boottech-iam`,
   `boottech-data-redis` and `boottech-event-bus` are optional dependencies, used only when present. Invalid
   configuration fails at startup (`AccountSettingsFactory`), never at the first request.
+- `account-jpa` declares no Spring Data repository (it would make Boot's repository auto-configuration back off in
+  the product) and no `@EntityScan` (it would replace the product's): it uses `EntityManager` and adds its package to
+  the auto-configuration packages. The DDL lives only in the Liquibase changelog, checked by `ddl-auto=validate` in
+  the ITs.
 - Tests: `*Test` unit tests on in-memory ports, no container; `*IT` (failsafe) for Testcontainers.
 - `boottech-bom` is read-only from this repository.

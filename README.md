@@ -10,13 +10,14 @@ invitation acceptance. Each product keeps its own routes, emails, tenant provisi
 |---|---|---|
 | `account-core` | built | Pure domain: verification record, signed link token (single current link), verify, accept invitation, neutral resend, cleanup, ports |
 | `account-spring-boot-starter` | built | Auto-configuration of `AccountService` from `boottech.account.*`, default adapters (Keycloak, Redis counters, CloudEvents) |
+| `account-jpa` | built | PostgreSQL persistence of the verification record (`account_verification`) and its Liquibase changelog |
 
-Later parts add `account-jpa` and `account-web`.
+A later part adds `account-web`.
 
 ## Starter
 
 The product adds `boottech-account-spring-boot-starter` and provides three beans: `AccountTokenRepositoryPort`
-(or `account-jpa`, later), `VerificationMailPort` and `TenantProvisioningPort`. Any other port it declares replaces
+(or adds `account-jpa`), `VerificationMailPort` and `TenantProvisioningPort`. Any other port it declares replaces
 the default.
 
 | Port | Default | Used when |
@@ -47,11 +48,29 @@ Startup fails on: missing `signing-key` outside `dev` (in `dev` an ephemeral key
 CloudEvent types: `com.boottechnologies.account.verified`, `com.boottechnologies.account.invitation.accepted`;
 subject = organization id; data = `{ recordId, process, organizationId }`, never an email or a token.
 
+## account-jpa
+
+Add `boottech-account-jpa` next to the starter: when JPA is configured and the product declares no
+`AccountTokenRepositoryPort`, `JpaAccountTokenRepository` is registered.
+
+1. Include the changelog from the product's master changelog (the library never runs a migration by itself):
+   ```xml
+   <include file="db/changelog/boottech-account/account-changelog.xml"/>
+   ```
+2. Grant the table to the product's roles (GAMOS: application role, and `select, delete` to the purge role).
+3. A product that declares `@EntityScan` adds `com.boottech.account.jpa` to it; otherwise nothing to do.
+
+Table `account_verification`: `id`, `user_id` (unique), `email_hash` (SHA-256 hex, unique, no clear email),
+`process`, `organization_id`, `status` (`PENDING_VERIFICATION` / `ACTIVE`), `nonce_hash`, `last_sent_at`,
+`resend_count`, `created_at`, `updated_at`, `version`, `context` (jsonb). Index `(process, status, created_at)` for
+the cleanup. Each call runs in a transaction (joining the caller's); a save with a stale `version` throws
+`OptimisticLockingFailureException`, a duplicate user or email `DataIntegrityViolationException`.
+
 ## Build
 
 ```bash
 mvn -q -pl account-core -am verify
-mvn -q verify                     # all modules; RedisAttemptCounterIT needs Docker
+mvn -q verify                     # all modules; the *IT (Redis, PostgreSQL) need Docker
 mvn -q install -DskipTests
 ```
 
