@@ -40,8 +40,6 @@ public class AccountProperties {
 
     private Counters counters = new Counters();
 
-    private Events events = new Events();
-
     @Getter
     @Setter
     public static class Process {
@@ -83,20 +81,6 @@ public class AccountProperties {
 
         /** Prefix of the Redis keys of the counters. */
         private String keyPrefix = "boottech:account:";
-    }
-
-    @Getter
-    @Setter
-    public static class Events {
-
-        /**
-         * Redis channel of the CloudEvents {@code AccountVerified} / {@code InvitationAccepted}. When absent, the
-         * events are published as Spring application events only.
-         */
-        private String channel;
-
-        /** CloudEvent {@code source} attribute. */
-        private String source = "/boottech-account";
     }
 
     @Override

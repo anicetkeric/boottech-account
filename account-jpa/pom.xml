@@ -9,11 +9,15 @@
   <artifactId>boottech-account-jpa</artifactId>
   <name>boottech-account-jpa</name>
   <description>PostgreSQL persistence adapter of the account verification record (AccountTokenRepositoryPort), with its
-    Liquibase changelog.</description>
+    reference DDL. Runs no migration.</description>
   <dependencies>
     <dependency>
       <groupId>com.boottech</groupId>
       <artifactId>boottech-account-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-data-jpa</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -35,28 +39,18 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-data-redis</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>com.zaxxer</groupId>
-      <artifactId>HikariCP</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.liquibase</groupId>
-      <artifactId>liquibase-core</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-liquibase</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>

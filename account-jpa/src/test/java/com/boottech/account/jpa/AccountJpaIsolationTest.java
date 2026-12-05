@@ -41,8 +41,7 @@ class AccountJpaIsolationTest {
 
     @Test
     void theTableHasNoProductColumnAndNoClearEmail() throws IOException {
-        try (InputStream ddl = getClass()
-                .getResourceAsStream("/db/changelog/boottech-account/ddl/001_create_account_verification.sql")) {
+        try (InputStream ddl = getClass().getResourceAsStream(JpaTestDatabase.REFERENCE_DDL)) {
             assertThat(ddl).isNotNull();
             String sql = new String(ddl.readAllBytes(), StandardCharsets.UTF_8);
             assertThat(PRODUCT.matcher(sql).find()).isFalse();

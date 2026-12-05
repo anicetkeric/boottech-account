@@ -6,9 +6,11 @@ package com.boottech.account.web;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import com.boottech.account.core.AccountService;
 import com.boottech.account.core.VerifyResult;
@@ -18,6 +20,7 @@ import com.boottech.account.web.dto.VerifyEmailRequest;
 import com.boottech.core.constant.MessageConstants;
 import com.boottech.core.exceptions.BadRequestException;
 import com.boottech.core.exceptions.TooManyRequestsException;
+import com.boottech.core.idempotency.NotIdempotent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -50,6 +53,15 @@ class AccountVerificationControllerRetryTest {
     }
 
     @Test
+    void theThreeRoutesAreNotIdempotent() {
+        assertThat(Arrays.stream(AccountVerificationController.class.getDeclaredMethods())
+                        .filter(m -> m.isAnnotationPresent(PostMapping.class)))
+                .hasSize(3)
+                .allSatisfy(m -> assertThat(m.getAnnotation(NotIdempotent.class).reason())
+                        .isNotBlank());
+    }
+
+    @Test
     void refusalsBecomeBoottechCoreExceptions() {
         assertThat(AccountErrorTranslator.translate(new AccountException(AccountErrorCode.TOKEN_INVALID), CLOCK))
                 .isInstanceOf(BadRequestException.class)
@@ -63,13 +75,17 @@ class AccountVerificationControllerRetryTest {
                 .hasMessage(MessageConstants.ERROR_INVALID_PASSWORD);
 
         var locked = AccountErrorTranslator.translate(
-                new AccountException(AccountErrorCode.LOCKED, NOW.plusSeconds(90)), CLOCK);
-        assertThat(locked).isInstanceOf(TooManyRequestsException.class);
-        assertThat(locked.args).containsExactly(NOW.plusSeconds(90).toString());
+                new AccountException(AccountErrorCode.LOCKED, NOW.plusSeconds(61)), CLOCK);
+        assertThat(locked)
+                .isInstanceOf(TooManyRequestsException.class)
+                .hasMessage(MessageConstants.ERROR_EMAIL_VERIFICATION_LOCKED);
+        assertThat(locked.args).containsExactly("2");
 
         var tooMany = AccountErrorTranslator.translate(
-                new AccountException(AccountErrorCode.TOO_MANY_ATTEMPTS, NOW.plusSeconds(61)), CLOCK);
-        assertThat(tooMany).isInstanceOf(TooManyRequestsException.class);
-        assertThat(tooMany.args).containsExactly("2");
+                new AccountException(AccountErrorCode.TOO_MANY_ATTEMPTS, NOW.plusSeconds(90)), CLOCK);
+        assertThat(tooMany)
+                .isInstanceOf(TooManyRequestsException.class)
+                .hasMessage(MessageConstants.ERROR_EMAIL_VERIFICATION_TOO_MANY_ATTEMPTS);
+        assertThat(tooMany.args).containsExactly(NOW.plusSeconds(90).toString());
     }
 }

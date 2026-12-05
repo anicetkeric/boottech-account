@@ -23,7 +23,6 @@
     <dependency>
       <groupId>com.boottech</groupId>
       <artifactId>boottech-event-bus</artifactId>
-      <optional>true</optional>
     </dependency>
 
     <!-- Default adapters: each one is used only when the product has the library on its classpath -->

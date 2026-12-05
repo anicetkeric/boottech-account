@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** Body of {@code resend-verification}. */
+/** Body of {@code resend-verification}. {@code captchaToken} is optional and ignored by the library. */
 @Schema(name = "ResendVerificationRequest")
 public record ResendVerificationRequest(
         @NotBlank @Email @Schema(requiredMode = Schema.RequiredMode.REQUIRED)

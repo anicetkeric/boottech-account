@@ -10,7 +10,7 @@ invitation acceptance. Each product keeps its own routes, emails, tenant provisi
 |---|---|---|
 | `account-core` | built | Pure domain: verification record, signed link token (single current link), verify, accept invitation, neutral resend, cleanup, ports |
 | `account-spring-boot-starter` | built | Auto-configuration of `AccountService` from `boottech.account.*`, default adapters (Keycloak, Redis counters, CloudEvents) |
-| `account-jpa` | built | PostgreSQL persistence of the verification record (`account_verification`) and its Liquibase changelog |
+| `account-jpa` | built | PostgreSQL persistence of the verification record, configurable table name, reference DDL (no migration) |
 | `account-web` | built | The three public routes, defined once for every product, off by default |
 
 ## Starter
@@ -22,10 +22,10 @@ the default.
 | Port | Default | Used when |
 |---|---|---|
 | `UserDirectoryPort` | `KeycloakUserDirectoryAdapter` (`boottech-iam` `UserIAMPort`, locale from the `locale` attribute) | a `UserIAMPort` bean exists; otherwise the product must provide one |
-| `AttemptCounterPort` | `RedisAttemptCounter` (Lua scripts, 24 h expiry) | a `StringRedisTemplate` bean exists; otherwise in memory, per node (WARN at startup) |
-| `AccountEventPublisherPort` | `RedisCloudEventPublisher` (CloudEvents on `events.channel`, plus a Spring event) | `boottech.account.events.channel` is set; otherwise Spring `AccountApplicationEvent` only |
+| `AttemptCounterPort` | `RedisAttemptCounter` (Lua scripts, keys `boottech:account:resend:<sha256>` / `boottech:account:attempt:<sha256>`, 24 h expiry) | a `StringRedisTemplate` bean exists; otherwise in memory, per node (WARN at startup) |
+| `AccountEventPublisherPort` | `CloudEventAccountEventPublisher`: a Spring `AccountCloudEvent(type, json)`, the JSON being a CloudEvents envelope (`boottech-event-bus`) | always; the product forwards it to its transport |
 | `PasswordPolicyPort` | not blank, 8 characters | always |
-| `NonceGenerator`, clock | UUID, `Clock.systemUTC()` (or the product's `Clock` bean) | always |
+| `NonceGenerator`, `Clock` | UUID, `Clock.systemUTC()` | always |
 
 ```yaml
 boottech:
@@ -38,31 +38,29 @@ boottech:
     resend:   { max-per-window: 5, window: 1h, lock-durations: 1m,5m,15m }   # defaults
     attempts: { max-failed: 5, lock-duration: 15m }                          # defaults
     counters: { key-prefix: "boottech:account:" }
-    events:   { channel: account-events, source: /boottech-account }         # channel optional
+    jpa:      { table-name: account_verification }                         # account-jpa
 ```
 
 Startup fails on: missing `signing-key` outside `dev` (in `dev` an ephemeral key is generated), a key shorter than
-64 bytes, no process, a process without `token-lifetime`, `events.channel` set without Redis or `boottech-event-bus`.
+64 bytes, no process, a process without `token-lifetime`.
 
 CloudEvent types: `com.boottechnologies.account.verified`, `com.boottechnologies.account.invitation.accepted`;
-subject = organization id; data = `{ recordId, process, organizationId }`, never an email or a token.
+source `/boottech-account`; subject = organization id; data = `{ recordId, process, organizationId }`, never an email or a token.
 
 ## account-jpa
 
 Add `boottech-account-jpa` next to the starter: when JPA is configured and the product declares no
-`AccountTokenRepositoryPort`, `JpaAccountTokenRepository` is registered.
+`AccountTokenRepositoryPort`, `JpaAccountTokenRepositoryAdapter` is registered.
 
-1. Include the changelog from the product's master changelog (the library never runs a migration by itself):
-   ```xml
-   <include file="db/changelog/boottech-account/account-changelog.xml"/>
-   ```
-2. Grant the table to the product's roles (GAMOS: application role, and `select, delete` to the purge role).
-3. A product that declares `@EntityScan` adds `com.boottech.account.jpa` to it; otherwise nothing to do.
+1. The library runs **no migration**. Copy `ddl/account-verification-reference.sql` (in the jar) into the product's own
+   schema tool, under the name set in `boottech.account.jpa.table-name` (default `account_verification`; GAMOS:
+   `email_verification`), and grant it to the product's roles.
+2. A product that declares `@EntityScan` adds `com.boottech.account.jpa` to it; otherwise nothing to do.
 
-Table `account_verification`: `id`, `user_id` (unique), `email_hash` (SHA-256 hex, unique, no clear email),
-`process`, `organization_id`, `status` (`PENDING_VERIFICATION` / `ACTIVE`), `nonce_hash`, `last_sent_at`,
-`resend_count`, `created_at`, `updated_at`, `version`, `context` (jsonb). Index `(process, status, created_at)` for
-the cleanup. Each call runs in a transaction (joining the caller's); a save with a stale `version` throws
+Columns: `id`, `user_id` (unique), `email_hash` (SHA-256 hex, unique, no clear email), `process`, `organization_id`,
+`status` (`PENDING_VERIFICATION` / `ACTIVE`), `nonce_hash`, `last_sent_at`, `resend_count`, `created_on`,
+`updated_on` (UTC `timestamp(6)`), `version`, `context` (jsonb). Index `(process, status, created_on)` for the cleanup.
+Each call runs in a transaction (joining the caller's); a save with a stale `version` throws
 `OptimisticLockingFailureException`, a duplicate user or email `DataIntegrityViolationException`.
 
 ## account-web
@@ -82,8 +80,8 @@ boottech:
 | Method | Path | Body | Answers |
 |---|---|---|---|
 | POST | `{base-path}/verify-email` | `{ token }` | `200 { message }` (also for the same link again); `400` `ERROR_TOKEN_INVALID`, `ERROR_EMAIL_VERIFICATION_NOT_FOUND`, `ERROR_EMAIL_VERIFICATION_INVALID_STATE` |
-| POST | `{base-path}/resend-verification` | `{ email }` | `200` neutral `{ message }` for a known or unknown address, a failed send included; `429` with the end of the lock |
-| POST | `{base-path}/accept-invitation` | `{ token, newPassword }` | `200 { message }` (also for the same link again); `400` `ERROR_TOKEN_INVALID`, `ERROR_INVALID_PASSWORD`; `429` after 5 failed attempts |
+| POST | `{base-path}/resend-verification` | `{ email, captchaToken? }` (captcha ignored) | `200` neutral `{ message }` for a known or unknown address, a failed send included; `429` `ERROR_EMAIL_VERIFICATION_LOCKED` (minutes left) / `_TOO_MANY_ATTEMPTS` (end of the lock) |
+| POST | `{base-path}/accept-invitation` | `{ token, newPassword }` | `200 { message }` (also for the same link again); `400` `ERROR_TOKEN_INVALID`; `400` field error on `newPassword`; `429` after 5 failed attempts |
 
 All three are `@NotIdempotent`. Errors are `boottech-core` exceptions rendered by the product's `BaseControllerAdvice`
 (the library ships no advice); messages are resolved by the product's `Translator` (`messages*.properties` of

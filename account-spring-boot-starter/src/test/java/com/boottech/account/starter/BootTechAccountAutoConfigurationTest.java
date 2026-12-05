@@ -3,6 +3,7 @@
  */
 package com.boottech.account.starter;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,10 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.boottech.account.core.AccountService;
 import com.boottech.account.core.AccountSettings;
@@ -24,25 +29,25 @@ import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.account.core.port.AttemptCounterPort;
 import com.boottech.account.core.port.PasswordPolicyPort;
 import com.boottech.account.core.port.UserDirectoryPort;
-import com.boottech.account.starter.event.AccountApplicationEvent;
+import com.boottech.account.starter.event.AccountCloudEvent;
 import com.boottech.account.starter.event.AccountEventTypes;
-import com.boottech.account.starter.event.RedisCloudEventPublisher;
-import com.boottech.account.starter.event.SpringAccountEventPublisher;
+import com.boottech.account.starter.event.CloudEventAccountEventPublisher;
 import com.boottech.account.starter.iam.KeycloakUserDirectoryAdapter;
 import com.boottech.account.starter.redis.RedisAttemptCounter;
 import com.boottech.iam.port.UserIAMPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /** boottech-account section 2.5 and rules 3 and 6: configuration, defaults and startup failures. */
-class AccountAutoConfigurationTest {
+class BootTechAccountAutoConfigurationTest {
 
     static final String KEY = "k".repeat(64);
     static final String PROCESS = "OWNER";
 
     private final ApplicationContextRunner product = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AccountAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(BootTechAccountAutoConfiguration.class))
             .withBean(ProductPorts.Repository.class)
             .withBean(ProductPorts.Mail.class)
             .withBean(ProductPorts.Provisioning.class);
@@ -57,8 +62,8 @@ class AccountAutoConfigurationTest {
             assertThat(context).hasNotFailed().hasSingleBean(AccountService.class);
             assertThat(context.getBean(AttemptCounterPort.class)).isInstanceOf(InMemoryAttemptCounter.class);
             assertThat(context.getBean(AccountEventPublisherPort.class))
-                    .isInstanceOf(SpringAccountEventPublisher.class);
-            assertThat(context).hasSingleBean(PasswordPolicyPort.class);
+                    .isInstanceOf(CloudEventAccountEventPublisher.class);
+            assertThat(context).hasSingleBean(PasswordPolicyPort.class).hasSingleBean(Clock.class);
         });
     }
 
@@ -160,31 +165,16 @@ class AccountAutoConfigurationTest {
     void usesRedisCountersWhenARedisTemplateExists() {
         configured
                 .withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
-                .run(context -> {
-                    assertThat(context.getBean(AttemptCounterPort.class)).isInstanceOf(RedisAttemptCounter.class);
-                    assertThat(context.getBean(AccountEventPublisherPort.class))
-                            .isInstanceOf(SpringAccountEventPublisher.class);
-                });
+                .run(context ->
+                        assertThat(context.getBean(AttemptCounterPort.class)).isInstanceOf(RedisAttemptCounter.class));
     }
 
     @Test
-    void publishesCloudEventsWhenAChannelIsConfigured() {
-        configured
-                .withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
-                .withPropertyValues("boottech.account.events.channel=account-events")
-                .run(context -> assertThat(context.getBean(AccountEventPublisherPort.class))
-                        .isInstanceOf(RedisCloudEventPublisher.class));
-    }
-
-    @Test
-    void failsToStartWhenAChannelIsConfiguredWithoutRedis() {
-        configured
-                .withPropertyValues("boottech.account.events.channel=account-events")
-                .run(context -> assertThat(context)
-                        .hasFailed()
-                        .getFailure()
-                        .rootCause()
-                        .hasMessageContaining("events.channel"));
+    void pullsNoWebClassAndRegistersNoRoute() {
+        assertThatThrownBy(() -> Class.forName("com.boottech.account.web.AccountVerificationController"))
+                .isInstanceOf(ClassNotFoundException.class);
+        configured.run(context ->
+                assertThat(context.getBeanNamesForAnnotation(Controller.class)).isEmpty());
     }
 
     @Test
@@ -198,12 +188,12 @@ class AccountAutoConfigurationTest {
 
     @Test
     void verifiesEndToEndAndPublishesASpringEvent() {
-        List<AccountApplicationEvent> received = new ArrayList<>();
+        List<AccountCloudEvent> received = new ArrayList<>();
         configured
                 .withBean(
                         "listener",
                         ApplicationListener.class,
-                        () -> ApplicationListener.forPayload((AccountApplicationEvent event) -> received.add(event)))
+                        () -> ApplicationListener.forPayload((AccountCloudEvent event) -> received.add(event)))
                 .run(context -> {
                     AccountService service = context.getBean(AccountService.class);
                     IssuedLink link = service.createPending(
@@ -218,8 +208,18 @@ class AccountAutoConfigurationTest {
                             .hasSize(1);
                     assertThat(received).singleElement().satisfies(event -> {
                         assertThat(event.type()).isEqualTo(AccountEventTypes.ACCOUNT_VERIFIED);
-                        assertThat(event.payload().process()).isEqualTo(PROCESS);
-                        assertThat(event.payload().organizationId()).isEqualTo("org-1");
+                        JsonNode envelope = new ObjectMapper().readTree(event.json());
+                        assertThat(envelope.get("type").asText()).isEqualTo(AccountEventTypes.ACCOUNT_VERIFIED);
+                        assertThat(envelope.get("source").asText()).isEqualTo("/boottech-account");
+                        assertThat(envelope.get("subject").asText()).isEqualTo("org-1");
+                        JsonNode data = envelope.get("data");
+                        assertThat(data.get("process").asText()).isEqualTo(PROCESS);
+                        assertThat(data.size())
+                                .as("record id, process, organization only")
+                                .isEqualTo(3);
+                        assertThat(event.json())
+                                .doesNotContain("ana@example.com")
+                                .doesNotContain(link.token());
                     });
                 });
     }

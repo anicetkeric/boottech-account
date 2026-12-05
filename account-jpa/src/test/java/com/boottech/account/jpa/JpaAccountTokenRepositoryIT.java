@@ -8,21 +8,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
-import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
-import org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.boottech.account.core.AccountRecord;
 import com.boottech.account.core.AccountStatus;
@@ -32,29 +22,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-/**
- * The adapter on a real PostgreSQL, the table created by the library's Liquibase changelog and validated by Hibernate.
- */
-@Testcontainers
+/** The adapter on a real PostgreSQL, the table created from the shipped reference DDL and validated by Hibernate. */
 class JpaAccountTokenRepositoryIT {
 
-    @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
-
     static ApplicationContextRunner database() {
-        return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(
-                        DataSourceAutoConfiguration.class,
-                        LiquibaseAutoConfiguration.class,
-                        HibernateJpaAutoConfiguration.class,
-                        TransactionAutoConfiguration.class,
-                        AccountJpaAutoConfiguration.class))
-                .withPropertyValues(
-                        "spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                        "spring.datasource.username=" + POSTGRES.getUsername(),
-                        "spring.datasource.password=" + POSTGRES.getPassword(),
-                        "spring.liquibase.change-log=classpath:db/changelog/boottech-account/account-changelog.xml",
-                        "spring.jpa.hibernate.ddl-auto=validate");
+        return JpaTestDatabase.jpa(AccountEntity.DEFAULT_TABLE);
     }
 
     private static final Instant T0 = Instant.parse("2026-12-05T10:00:00Z");
@@ -81,7 +53,8 @@ class JpaAccountTokenRepositoryIT {
     void schemaMatchesTheEntityAndTheAdapterIsRegistered() {
         database().run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(AccountTokenRepositoryPort.class)).isInstanceOf(JpaAccountTokenRepository.class);
+            assertThat(context.getBean(AccountTokenRepositoryPort.class))
+                    .isInstanceOf(JpaAccountTokenRepositoryAdapter.class);
         });
     }
 
@@ -97,7 +70,7 @@ class JpaAccountTokenRepositoryIT {
             assertThat(repository.findByUserId(record.userId())).contains(saved);
             assertThat(repository.findByEmailHash(record.emailHash())).contains(saved);
             assertThat(repository.findByUserId("nobody")).isEmpty();
-            String context2 = new JdbcTemplate(context.getBean(DataSource.class))
+            String context2 = JpaTestDatabase.jdbc()
                     .queryForObject(
                             "select context::text from account_verification where id = ?", String.class, record.id());
             assertThat(context2).contains("\"slot\"").contains("\"42\"");
@@ -177,6 +150,44 @@ class JpaAccountTokenRepositoryIT {
             repository.deleteByUserId("nobody");
 
             assertThat(repository.findByUserId(saved.userId())).isEmpty();
+        });
+    }
+
+    @Test
+    void theTableNameIsConfigurable() {
+        JpaTestDatabase.jpa("email_verification").run(context -> {
+            assertThat(context).hasNotFailed();
+            AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
+            AccountRecord saved = repository.save(pending("OWNER", T0));
+
+            assertThat(repository.findByUserId(saved.userId())).contains(saved);
+            assertThat(JpaTestDatabase.jdbc()
+                            .queryForObject(
+                                    "select count(*) from email_verification where user_id = ?",
+                                    Integer.class,
+                                    saved.userId()))
+                    .isEqualTo(1);
+            assertThat(JpaTestDatabase.jdbc()
+                            .queryForObject(
+                                    "select count(*) from account_verification where user_id = ?",
+                                    Integer.class,
+                                    saved.userId()))
+                    .isZero();
+        });
+    }
+
+    @Test
+    void timestampsAreStoredInUtc() {
+        database().run(context -> {
+            AccountRecord saved =
+                    context.getBean(AccountTokenRepositoryPort.class).save(pending("OWNER", T0));
+            assertThat(JpaTestDatabase.jdbc()
+                            .queryForObject(
+                                    "select to_char(created_on, 'YYYY-MM-DD HH24:MI') from account_verification"
+                                            + " where id = ?",
+                                    String.class,
+                                    saved.id()))
+                    .isEqualTo("2026-12-05 10:00");
         });
     }
 

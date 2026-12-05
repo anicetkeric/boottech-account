@@ -4,6 +4,8 @@
 package com.boottech.account.jpa;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -28,7 +30,7 @@ import com.boottech.account.core.port.AccountTokenRepositoryPort;
  * {@link OptimisticLockingFailureException}: two concurrent verifications of the same record cannot both win. No Spring
  * Data repository is declared, so the product's own repository scanning is left untouched.
  */
-public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
+public class JpaAccountTokenRepositoryAdapter implements AccountTokenRepositoryPort {
 
     private final EntityManager entityManager;
     private final TransactionTemplate writes;
@@ -36,7 +38,8 @@ public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
     private final HibernateExceptionTranslator translator = new HibernateExceptionTranslator();
 
     /** @param entityManager a shared (transaction-bound) entity manager */
-    public JpaAccountTokenRepository(EntityManager entityManager, PlatformTransactionManager transactionManager) {
+    public JpaAccountTokenRepositoryAdapter(
+            EntityManager entityManager, PlatformTransactionManager transactionManager) {
         this.entityManager = entityManager;
         this.writes = new TransactionTemplate(transactionManager);
         this.reads = new TransactionTemplate(transactionManager);
@@ -46,14 +49,14 @@ public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
     @Override
     public AccountRecord save(AccountRecord record) {
         return translated(() -> writes.execute(status -> {
-            AccountVerificationEntity entity = entityManager.find(AccountVerificationEntity.class, record.id());
+            AccountEntity entity = entityManager.find(AccountEntity.class, record.id());
             if (entity == null) {
-                entity = new AccountVerificationEntity();
+                entity = new AccountEntity();
                 entity.setId(record.id());
                 apply(record, entity);
                 entityManager.persist(entity);
             } else {
-                if (entity.getVersion() != record.version()) {
+                if (entity.getVersion() == null || entity.getVersion() != record.version()) {
                     throw new OptimisticLockingFailureException(
                             "Account record " + record.id() + " was changed concurrently");
                 }
@@ -78,35 +81,33 @@ public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
     public List<AccountRecord> findPendingCreatedBefore(String process, Instant threshold, int limit) {
         return translated(() -> reads.execute(status -> entityManager
                 .createQuery(
-                        "select e from AccountVerification e where e.process = :process and e.status = :status"
-                                + " and e.createdAt < :threshold order by e.createdAt",
-                        AccountVerificationEntity.class)
+                        "select e from BoottechAccount e where e.process = :process and e.status = :status"
+                                + " and e.createdOn < :threshold order by e.createdOn",
+                        AccountEntity.class)
                 .setParameter("process", process)
                 .setParameter("status", AccountStatus.PENDING_VERIFICATION)
-                .setParameter("threshold", threshold)
+                .setParameter("threshold", utc(threshold))
                 .setMaxResults(limit)
                 .getResultStream()
-                .map(JpaAccountTokenRepository::toRecord)
+                .map(JpaAccountTokenRepositoryAdapter::toRecord)
                 .toList()));
     }
 
     @Override
     public void deleteByUserId(String userId) {
         translated(() -> writes.execute(status -> entityManager
-                .createQuery("delete from AccountVerification e where e.userId = :userId")
+                .createQuery("delete from BoottechAccount e where e.userId = :userId")
                 .setParameter("userId", userId)
                 .executeUpdate()));
     }
 
     private Optional<AccountRecord> findOne(String attribute, String value) {
         return translated(() -> reads.execute(status -> entityManager
-                .createQuery(
-                        "select e from AccountVerification e where e." + attribute + " = :value",
-                        AccountVerificationEntity.class)
+                .createQuery("select e from BoottechAccount e where e." + attribute + " = :value", AccountEntity.class)
                 .setParameter("value", value)
                 .getResultStream()
                 .findFirst()
-                .map(JpaAccountTokenRepository::toRecord)));
+                .map(JpaAccountTokenRepositoryAdapter::toRecord)));
     }
 
     private <T> T translated(Supplier<T> work) {
@@ -118,21 +119,21 @@ public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
         }
     }
 
-    private static void apply(AccountRecord record, AccountVerificationEntity entity) {
+    private static void apply(AccountRecord record, AccountEntity entity) {
         entity.setUserId(record.userId());
         entity.setEmailHash(record.emailHash());
         entity.setProcess(record.process());
         entity.setOrganizationId(record.organizationId());
         entity.setStatus(record.status());
         entity.setNonceHash(record.nonceHash());
-        entity.setLastSentAt(record.lastSentAt());
+        entity.setLastSentAt(utc(record.lastSentAt()));
         entity.setResendCount(record.resendCount());
-        entity.setCreatedAt(record.createdAt());
-        entity.setUpdatedAt(record.updatedAt());
+        entity.setCreatedOn(utc(record.createdAt()));
+        entity.setUpdatedOn(utc(record.updatedAt()));
         entity.setContext(new HashMap<>(record.context()));
     }
 
-    static AccountRecord toRecord(AccountVerificationEntity entity) {
+    static AccountRecord toRecord(AccountEntity entity) {
         return new AccountRecord(
                 entity.getId(),
                 entity.getUserId(),
@@ -141,11 +142,19 @@ public class JpaAccountTokenRepository implements AccountTokenRepositoryPort {
                 entity.getOrganizationId(),
                 entity.getStatus(),
                 entity.getNonceHash(),
-                entity.getLastSentAt(),
+                instant(entity.getLastSentAt()),
                 entity.getResendCount(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt(),
-                entity.getVersion(),
+                instant(entity.getCreatedOn()),
+                instant(entity.getUpdatedOn()),
+                entity.getVersion() == null ? 0L : entity.getVersion(),
                 entity.getContext());
+    }
+
+    private static LocalDateTime utc(Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(LocalDateTime utc) {
+        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
     }
 }

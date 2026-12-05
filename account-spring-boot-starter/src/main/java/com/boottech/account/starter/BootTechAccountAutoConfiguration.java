@@ -5,12 +5,10 @@ package com.boottech.account.starter;
 
 import java.time.Clock;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -32,11 +30,9 @@ import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;
 import com.boottech.account.core.port.VerificationMailPort;
 import com.boottech.account.core.token.VerificationTokenService;
-import com.boottech.account.starter.event.RedisCloudEventPublisher;
-import com.boottech.account.starter.event.SpringAccountEventPublisher;
+import com.boottech.account.starter.event.CloudEventAccountEventPublisher;
 import com.boottech.account.starter.iam.KeycloakUserDirectoryAdapter;
 import com.boottech.account.starter.redis.RedisAttemptCounter;
-import com.boottech.event.CloudEventHelper;
 import com.boottech.iam.port.UserIAMPort;
 
 /**
@@ -45,8 +41,8 @@ import com.boottech.iam.port.UserIAMPort;
  * <p>The product provides {@link AccountTokenRepositoryPort} (or {@code account-jpa}), {@link VerificationMailPort} and
  * {@link TenantProvisioningPort}. Every other port has a replaceable default: the Keycloak directory when
  * {@code boottech-iam} is configured, Redis counters when a {@link StringRedisTemplate} exists (in-memory otherwise), a
- * CloudEvents Redis publisher when {@code boottech.account.events.channel} is set (Spring events otherwise), the
- * minimal password rule, UUID nonces and the system UTC clock (or the product's {@link Clock} bean).
+ * CloudEvents published as Spring {@code AccountCloudEvent}s, the minimal password rule, UUID nonces and the system UTC
+ * clock. Every default is {@code @ConditionalOnMissingBean}.
  */
 @Slf4j
 @AutoConfiguration(
@@ -55,9 +51,7 @@ import com.boottech.iam.port.UserIAMPort;
             "com.boottech.iam.autoconfigure.BootTechIamAutoConfiguration"
         })
 @EnableConfigurationProperties(AccountProperties.class)
-public class AccountAutoConfiguration {
-
-    static final String EVENTS_CHANNEL = AccountProperties.PREFIX + ".events.channel";
+public class BootTechAccountAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
@@ -67,9 +61,8 @@ public class AccountAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public VerificationTokenService accountVerificationTokenService(
-            AccountSettings settings, ObjectProvider<Clock> clock) {
-        return new VerificationTokenService(settings, clockOf(clock));
+    public VerificationTokenService accountVerificationTokenService(AccountSettings settings, Clock clock) {
+        return new VerificationTokenService(settings, clock);
     }
 
     @Bean
@@ -87,22 +80,21 @@ public class AccountAutoConfiguration {
     /** Fallback when no Redis is available: counters are per node, not shared. */
     @Bean
     @ConditionalOnMissingBean
-    public AttemptCounterPort accountAttemptCounter(ObjectProvider<Clock> clock) {
+    public AttemptCounterPort accountAttemptCounter(Clock clock) {
         LOGGER.warn("No StringRedisTemplate: account counters are kept in memory, per node");
-        return new InMemoryAttemptCounter(clockOf(clock));
+        return new InMemoryAttemptCounter(clock);
     }
 
-    /** Fallback when no Redis channel is configured: in-process Spring events. */
     @Bean
     @ConditionalOnMissingBean
-    public AccountEventPublisherPort accountEventPublisher(
-            ApplicationEventPublisher publisher, AccountProperties properties) {
-        String channel = properties.getEvents().getChannel();
-        if (channel != null && !channel.isBlank()) {
-            throw new IllegalStateException(EVENTS_CHANNEL
-                    + " is set but no StringRedisTemplate bean or boottech-event-bus is available to publish on it");
-        }
-        return new SpringAccountEventPublisher(publisher);
+    public AccountEventPublisherPort accountEventPublisher(ApplicationEventPublisher publisher) {
+        return new CloudEventAccountEventPublisher(publisher);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Clock accountClock() {
+        return Clock.systemUTC();
     }
 
     @Bean
@@ -118,7 +110,7 @@ public class AccountAutoConfiguration {
             AccountEventPublisherPort events,
             VerificationTokenService tokens,
             AccountSettings settings,
-            ObjectProvider<Clock> clock,
+            Clock clock,
             NonceGenerator nonces) {
         return new AccountService(
                 repository,
@@ -130,12 +122,8 @@ public class AccountAutoConfiguration {
                 events,
                 tokens,
                 settings,
-                clockOf(clock),
+                clock,
                 nonces);
-    }
-
-    private static Clock clockOf(ObjectProvider<Clock> clock) {
-        return clock.getIfAvailable(Clock::systemUTC);
     }
 
     /** Keycloak directory through {@code boottech-iam}. */
@@ -159,29 +147,9 @@ public class AccountAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        AttemptCounterPort accountAttemptCounter(
-                StringRedisTemplate redis, ObjectProvider<Clock> clock, AccountProperties properties) {
+        AttemptCounterPort accountAttemptCounter(StringRedisTemplate redis, Clock clock, AccountProperties properties) {
             return new RedisAttemptCounter(
-                    redis, clockOf(clock), properties.getCounters().getKeyPrefix());
-        }
-    }
-
-    /** CloudEvents on the configured Redis channel. */
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass({StringRedisTemplate.class, CloudEventHelper.class})
-    @ConditionalOnBean(StringRedisTemplate.class)
-    @ConditionalOnProperty(name = EVENTS_CHANNEL)
-    static class RedisEventsConfiguration {
-
-        @Bean
-        @ConditionalOnMissingBean
-        AccountEventPublisherPort accountEventPublisher(
-                StringRedisTemplate redis, AccountProperties properties, ApplicationEventPublisher publisher) {
-            return new RedisCloudEventPublisher(
-                    redis,
-                    properties.getEvents().getChannel(),
-                    properties.getEvents().getSource(),
-                    publisher);
+                    redis, clock, properties.getCounters().getKeyPrefix());
         }
     }
 }

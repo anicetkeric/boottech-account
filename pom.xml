@@ -22,6 +22,8 @@
   <properties>
     <!-- ArchUnit is not managed by boottech-dependencies -->
     <archunit.version>1.4.2</archunit.version>
+    <!-- boottech-data-jpa is not managed by boottech-dependencies -->
+    <boottech-data-jpa.version>2.0.0-SNAPSHOT</boottech-data-jpa.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -44,6 +46,11 @@
         <groupId>com.boottech</groupId>
         <artifactId>boottech-account-web</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-data-jpa</artifactId>
+        <version>${boottech-data-jpa.version}</version>
       </dependency>
       <dependency>
         <groupId>com.tngtech.archunit</groupId>

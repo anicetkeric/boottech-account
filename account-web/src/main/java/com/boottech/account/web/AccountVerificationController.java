@@ -8,7 +8,11 @@ import java.util.function.Supplier;
 
 import jakarta.validation.Valid;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -24,6 +28,7 @@ import com.boottech.account.web.dto.ResendVerificationRequest;
 import com.boottech.account.web.dto.VerifyEmailRequest;
 import com.boottech.core.config.servlet.locale.Translator;
 import com.boottech.core.constant.MessageConstants;
+import com.boottech.core.exceptions.BadRequestException;
 import com.boottech.core.idempotency.NotIdempotent;
 import com.boottech.web.annotation.ApiController;
 
@@ -77,12 +82,21 @@ public class AccountVerificationController {
             description = "Sets the password, verifies the email and enables the account in one call; the same current"
                     + " link used again answers 200 too.")
     @ApiResponse(responseCode = "200", description = "Accepted, or already accepted")
-    @ApiResponse(responseCode = "400", description = "Token invalid or password refused")
+    @ApiResponse(responseCode = "400", description = "Token invalid, or password refused (field error on newPassword)")
     @ApiResponse(responseCode = "429", description = "Too many failed attempts, with the end of the lock")
     @NotIdempotent(reason = "credential: single-use invitation token")
     @PostMapping(AccountWebPaths.ACCEPT_INVITATION)
-    public AccountMessageResponse acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request) {
-        call(() -> accounts.acceptInvitation(request.token(), request.newPassword(), properties.getAcceptProcess()));
+    public AccountMessageResponse acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request)
+            throws MethodArgumentNotValidException {
+        try {
+            call(() ->
+                    accounts.acceptInvitation(request.token(), request.newPassword(), properties.getAcceptProcess()));
+        } catch (BadRequestException e) {
+            if (MessageConstants.ERROR_INVALID_PASSWORD.equals(e.getMessage())) {
+                throw passwordRefused(request);
+            }
+            throw e;
+        }
         return new AccountMessageResponse(
                 Translator.toLocale(MessageConstants.SUCCESS_ACTIVATION, new Object[] {"Account"}));
     }
@@ -100,6 +114,33 @@ public class AccountVerificationController {
             }
         } catch (AccountException e) {
             throw AccountErrorTranslator.translate(e, clock);
+        }
+    }
+
+    /** The password rule refused it: a field error on {@code newPassword}, rendered like a bean-validation error. */
+    private static MethodArgumentNotValidException passwordRefused(AcceptInvitationRequest request) {
+        BeanPropertyBindingResult result = new BeanPropertyBindingResult(request, "acceptInvitationRequest");
+        String code = MessageConstants.ERROR_INVALID_PASSWORD;
+        result.addError(new FieldError(
+                "acceptInvitationRequest",
+                "newPassword",
+                null,
+                false,
+                new String[] {code},
+                null,
+                Translator.toLocale(code)));
+        return new MethodArgumentNotValidException(ACCEPT_BODY, result);
+    }
+
+    private static final MethodParameter ACCEPT_BODY = acceptBody();
+
+    private static MethodParameter acceptBody() {
+        try {
+            return new MethodParameter(
+                    AccountVerificationController.class.getMethod("acceptInvitation", AcceptInvitationRequest.class),
+                    0);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
         }
     }
 

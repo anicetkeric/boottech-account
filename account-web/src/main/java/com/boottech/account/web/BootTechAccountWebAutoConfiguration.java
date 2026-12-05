@@ -16,7 +16,7 @@ import org.springframework.web.servlet.DispatcherServlet;
 
 import com.boottech.account.core.AccountService;
 import com.boottech.account.core.AccountSettings;
-import com.boottech.account.starter.AccountAutoConfiguration;
+import com.boottech.account.starter.BootTechAccountAutoConfiguration;
 import com.boottech.web.annotation.ApiController;
 
 /**
@@ -24,12 +24,12 @@ import com.boottech.web.annotation.ApiController;
  * when enabled without a valid {@code base-path}, or with a {@code verify-process} / {@code accept-process} that is not
  * a configured process.
  */
-@AutoConfiguration(after = AccountAutoConfiguration.class)
+@AutoConfiguration(after = BootTechAccountAutoConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({ApiController.class, DispatcherServlet.class})
 @ConditionalOnProperty(prefix = AccountWebProperties.PREFIX, name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(AccountWebProperties.class)
-public class AccountWebAutoConfiguration {
+public class BootTechAccountWebAutoConfiguration {
 
     @Bean
     public AccountWebPaths accountWebPaths(AccountWebProperties properties, AccountSettings settings) {

@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.boottech.account.core.AccountService;
 import com.boottech.account.core.CreateAccount;
 import com.boottech.account.core.IssuedLink;
-import com.boottech.account.starter.AccountAutoConfiguration;
+import com.boottech.account.starter.BootTechAccountAutoConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
@@ -46,17 +46,17 @@ class AccountVerificationControllerTest {
                     ValidationAutoConfiguration.class,
                     DispatcherServletAutoConfiguration.class,
                     WebMvcAutoConfiguration.class,
-                    AccountAutoConfiguration.class,
-                    AccountWebAutoConfiguration.class))
+                    BootTechAccountAutoConfiguration.class,
+                    BootTechAccountWebAutoConfiguration.class))
             .withUserConfiguration(WebTestProduct.class)
-            .withPropertyValues(AccountWebAutoConfigurationTest.ACCOUNT)
+            .withPropertyValues(BootTechAccountWebAutoConfigurationTest.ACCOUNT)
             .withPropertyValues(
                     "boottech.account.web.enabled=true",
                     "boottech.account.web.base-path=/accounts",
                     "boottech.account.web.verify-process=OWNER",
                     "boottech.account.web.accept-process=INVITE");
 
-    private record Web(MockMvc mvc, AccountService service, AssertableWebApplicationContext context) {
+    record Web(MockMvc mvc, AccountService service, AssertableWebApplicationContext context) {
 
         ResultActions post(String path, String json) throws Exception {
             return mvc.perform(MockMvcRequestBuilders.post(path)
@@ -72,6 +72,10 @@ class AccountVerificationControllerTest {
         }
     }
 
+    void runWithWeb(ThrowingConsumer test) {
+        withWeb(test);
+    }
+
     private void withWeb(ThrowingConsumer test) {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
@@ -81,7 +85,7 @@ class AccountVerificationControllerTest {
     }
 
     @FunctionalInterface
-    private interface ThrowingConsumer {
+    interface ThrowingConsumer {
         void accept(Web web) throws Exception;
     }
 
@@ -142,10 +146,12 @@ class AccountVerificationControllerTest {
             }
             web.post("/accounts/resend-verification", unknown)
                     .andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.message").value("Too many resend attempts. Account locked for 1 minute(s)"));
+                    .andExpect(jsonPath("$.message").value(startsWith("Too many resend attempts. Try again after ")));
             web.post("/accounts/resend-verification", unknown)
                     .andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.message").value(startsWith("Too many resend attempts. Try again after ")));
+                    .andExpect(jsonPath("$.message").value("Too many resend attempts. Account locked for 1 minute(s)"));
+            web.post("/accounts/resend-verification", "{\"email\":\"other@example.com\",\"captchaToken\":\"ignored\"}")
+                    .andExpect(status().isOk());
             web.post("/accounts/resend-verification", body("email", "not-an-email"))
                     .andExpect(status().isBadRequest());
         });
@@ -158,7 +164,8 @@ class AccountVerificationControllerTest {
             String json = "{\"token\":\"" + link.token() + "\",\"newPassword\":\"Sup3r-secret-pw\"}";
 
             web.post("/accounts/accept-invitation", "{\"token\":\"" + link.token() + "\",\"newPassword\":\"short\"}")
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.newPassword").exists());
             web.post("/accounts/accept-invitation", json)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Account activated"));

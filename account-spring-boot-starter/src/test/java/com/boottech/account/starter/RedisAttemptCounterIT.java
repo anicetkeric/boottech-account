@@ -8,8 +8,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
@@ -127,9 +132,32 @@ class RedisAttemptCounterIT {
     }
 
     @Test
+    void theResendCounterIsAtomicUnderConcurrentRequests() throws Exception {
+        ResendPolicy policy = ResendPolicy.defaults();
+        try (ExecutorService pool = Executors.newFixedThreadPool(20)) {
+            List<Future<Result>> results = new ArrayList<>();
+            CountDownLatch start = new CountDownLatch(1);
+            for (int i = 0; i < 20; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return counter.registerResend(key, policy);
+                }));
+            }
+            start.countDown();
+            long allowed = 0;
+            for (Future<Result> result : results) {
+                if (result.get().outcome() == Outcome.ALLOWED) {
+                    allowed++;
+                }
+            }
+            assertThat(allowed).isEqualTo(policy.maxPerWindow());
+        }
+    }
+
+    @Test
     void failedAttemptsLockAndReset() {
         AttemptPolicy policy = new AttemptPolicy(3, Duration.ofMinutes(15));
-        String accept = "accept:" + UUID.randomUUID();
+        String accept = "attempt:" + UUID.randomUUID();
         counter.registerFailedAttempt(accept, policy);
         counter.registerFailedAttempt(accept, policy);
         assertThat(counter.failedAttemptLock(accept)).isEmpty();

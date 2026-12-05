@@ -3,7 +3,7 @@
  */
 package com.boottech.account.jpa;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -24,14 +24,17 @@ import lombok.Setter;
 
 import com.boottech.account.core.AccountStatus;
 
-/** Row of {@code account_verification}. The id is assigned by the core; the clear email is never stored. */
+/**
+ * Row of the verification table ({@value #DEFAULT_TABLE} unless {@code boottech.account.jpa.table-name} says
+ * otherwise). The id is assigned by the core; the clear email is never stored; timestamps are UTC.
+ */
 @Getter
 @Setter
-@Entity(name = "AccountVerification")
-@Table(name = AccountVerificationEntity.TABLE)
-public class AccountVerificationEntity {
+@Entity(name = "BoottechAccount")
+@Table(name = AccountEntity.DEFAULT_TABLE)
+public class AccountEntity {
 
-    public static final String TABLE = "account_verification";
+    public static final String DEFAULT_TABLE = "account_verification";
 
     @Id
     private UUID id;
@@ -52,30 +55,27 @@ public class AccountVerificationEntity {
     @Column(nullable = false, length = 32)
     private AccountStatus status;
 
-    @Column(nullable = false, length = 64)
+    @Column(length = 64)
     private String nonceHash;
 
-    private Instant lastSentAt;
+    private LocalDateTime lastSentAt;
 
     @Column(nullable = false)
     private int resendCount;
 
     @Column(nullable = false)
-    private Instant createdAt;
+    private LocalDateTime createdOn;
 
-    @Column(nullable = false)
-    private Instant updatedAt;
+    private LocalDateTime updatedOn;
 
     @Version
-    @Column(nullable = false)
     private Long version;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false)
     private Map<String, String> context = new HashMap<>();
 
     @Override
     public String toString() {
-        return "AccountVerificationEntity[id=" + id + ", process=" + process + ", status=" + status + "]";
+        return "AccountEntity[id=" + id + ", process=" + process + ", status=" + status + "]";
     }
 }

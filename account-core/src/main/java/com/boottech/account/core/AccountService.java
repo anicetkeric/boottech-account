@@ -33,7 +33,7 @@ import com.boottech.account.core.token.VerificationTokenService;
 public class AccountService {
 
     private static final String RESEND_KEY_PREFIX = "resend:";
-    private static final String ACCEPT_KEY_PREFIX = "accept:";
+    private static final String ATTEMPT_KEY_PREFIX = "attempt:";
 
     private final AccountTokenRepositoryPort repository;
     private final VerificationMailPort mailPort;
@@ -150,7 +150,7 @@ public class AccountService {
      */
     public AcceptResult acceptInvitation(String token, String newPassword, String expectedProcess) {
         String counterKey = tokens.peekSubject(token)
-                .map(sub -> ACCEPT_KEY_PREFIX + Hashing.sha256Hex(sub))
+                .map(sub -> ATTEMPT_KEY_PREFIX + Hashing.sha256Hex(sub))
                 .orElse(null);
         if (counterKey != null) {
             counters.failedAttemptLock(counterKey).ifPresent(until -> {

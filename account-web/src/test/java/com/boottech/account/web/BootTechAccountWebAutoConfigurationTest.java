@@ -8,12 +8,12 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 
-import com.boottech.account.starter.AccountAutoConfiguration;
+import com.boottech.account.starter.BootTechAccountAutoConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Rule 13 and D16: the routes exist only when enabled, and an invalid web configuration fails at startup. */
-class AccountWebAutoConfigurationTest {
+class BootTechAccountWebAutoConfigurationTest {
 
     static final String[] ACCOUNT = {
         "boottech.account.signing-key=" + "k".repeat(64),
@@ -22,7 +22,8 @@ class AccountWebAutoConfigurationTest {
     };
 
     private final WebApplicationContextRunner web = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AccountAutoConfiguration.class, AccountWebAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(
+                    BootTechAccountAutoConfiguration.class, BootTechAccountWebAutoConfiguration.class))
             .withUserConfiguration(WebTestProduct.class)
             .withPropertyValues(ACCOUNT);
 
@@ -44,8 +45,8 @@ class AccountWebAutoConfigurationTest {
     @Test
     void noRouteOutsideAServletApplication() {
         new ApplicationContextRunner()
-                .withConfiguration(
-                        AutoConfigurations.of(AccountAutoConfiguration.class, AccountWebAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        BootTechAccountAutoConfiguration.class, BootTechAccountWebAutoConfiguration.class))
                 .withUserConfiguration(WebTestProduct.class)
                 .withPropertyValues(ACCOUNT)
                 .withPropertyValues(ENABLED)
