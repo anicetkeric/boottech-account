@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.boottech</groupId>
+    <artifactId>boottech-account</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>boottech-account-spring-boot-starter</artifactId>
+  <name>boottech-account-spring-boot-starter</name>
+  <description>Auto-configuration of the account verification library: boottech.account.* properties, Keycloak directory
+    adapter (boottech-iam), Redis counters (boottech-data-redis), CloudEvents publisher (boottech-event-bus).</description>
+  <dependencies>
+    <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-account-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-data-redis</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-event-bus</artifactId>
+      <optional>true</optional>
+    </dependency>
+
+    <!-- Default adapters: each one is used only when the product has the library on its classpath -->
+    <dependency>
+      <groupId>com.boottech</groupId>
+      <artifactId>boottech-iam</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-autoconfigure</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>
