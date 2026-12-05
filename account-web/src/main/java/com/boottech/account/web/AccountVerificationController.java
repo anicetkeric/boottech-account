@@ -23,18 +23,19 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import com.boottech.account.core.error.AccountException;
 import com.boottech.account.core.service.AccountService;
 import com.boottech.account.web.dto.AcceptInvitationRequest;
-import com.boottech.account.web.dto.AccountMessageResponse;
 import com.boottech.account.web.dto.ResendVerificationRequest;
 import com.boottech.account.web.dto.VerifyEmailRequest;
 import com.boottech.core.config.servlet.locale.Translator;
 import com.boottech.core.constant.MessageConstants;
 import com.boottech.core.exceptions.BadRequestException;
 import com.boottech.core.idempotency.NotIdempotent;
+import com.boottech.core.model.web.response.SuccessResponse;
 import com.boottech.web.annotation.ApiController;
 
 /**
- * The three public routes of account verification, under {@code boottech.account.web.base-path}. Every refusal is a
- * {@code boottech-core} exception rendered by the product's {@code BaseControllerAdvice}; the library ships no advice.
+ * The three public routes of account verification, under {@code boottech.account.web.base-path}. A success answers a
+ * {@code boottech-core} {@code SuccessResponse}; every refusal is a {@code boottech-core} exception rendered as an
+ * {@code ErrorResponse} by the product's {@code BaseControllerAdvice}; the library ships no advice.
  */
 @Tag(name = "Account verification", description = "Public email verification and invitation acceptance")
 @ApiController(path = "${" + AccountWebProperties.PREFIX + ".base-path}")
@@ -57,7 +58,7 @@ public class AccountVerificationController {
     @ApiResponse(responseCode = "400", description = "Token invalid, record not found or invalid state")
     @NotIdempotent(reason = "credential: single-use verification token")
     @PostMapping(AccountWebPaths.VERIFY_EMAIL)
-    public AccountMessageResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+    public SuccessResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         call(() -> accounts.verify(request.token(), properties.getVerifyProcess()));
         return message(MessageConstants.SUCCESS_USER_EMAIL_VALIDATION);
     }
@@ -69,7 +70,7 @@ public class AccountVerificationController {
     @ApiResponse(responseCode = "429", description = "Resend limit reached, with the end of the lock")
     @NotIdempotent(reason = "guarded by the per-email resend counter")
     @PostMapping(AccountWebPaths.RESEND_VERIFICATION)
-    public AccountMessageResponse resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+    public SuccessResponse resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
         call(() -> {
             accounts.resendPublic(request.email());
             return null;
@@ -86,7 +87,7 @@ public class AccountVerificationController {
     @ApiResponse(responseCode = "429", description = "Too many failed attempts, with the end of the lock")
     @NotIdempotent(reason = "credential: single-use invitation token")
     @PostMapping(AccountWebPaths.ACCEPT_INVITATION)
-    public AccountMessageResponse acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request)
+    public SuccessResponse acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request)
             throws MethodArgumentNotValidException {
         try {
             call(() ->
@@ -97,8 +98,9 @@ public class AccountVerificationController {
             }
             throw e;
         }
-        return new AccountMessageResponse(
-                Translator.toLocale(MessageConstants.SUCCESS_ACTIVATION, new Object[] {"Account"}));
+        return SuccessResponse.builder()
+                .message(Translator.toLocale(MessageConstants.SUCCESS_ACTIVATION, new Object[] {"Account"}))
+                .build();
     }
 
     /**
@@ -144,7 +146,8 @@ public class AccountVerificationController {
         }
     }
 
-    private static AccountMessageResponse message(String key) {
-        return new AccountMessageResponse(Translator.toLocale(key));
+    /** Success body shared by every Boottech API: {@code { "data": null, "message": string }}, translated. */
+    private static SuccessResponse message(String key) {
+        return SuccessResponse.builder().message(Translator.toLocale(key)).build();
     }
 }
