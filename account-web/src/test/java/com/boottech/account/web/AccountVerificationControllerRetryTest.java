@@ -16,6 +16,7 @@ import com.boottech.account.core.error.AccountErrorCode;
 import com.boottech.account.core.error.AccountException;
 import com.boottech.account.core.model.VerifyResult;
 import com.boottech.account.core.service.AccountService;
+import com.boottech.account.web.dto.ResendVerificationRequest;
 import com.boottech.account.web.dto.VerifyEmailRequest;
 import com.boottech.core.constant.MessageConstants;
 import com.boottech.core.exceptions.BadRequestException;
@@ -23,6 +24,7 @@ import com.boottech.core.exceptions.TooManyRequestsException;
 import com.boottech.core.idempotency.NotIdempotent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,6 +52,24 @@ class AccountVerificationControllerRetryTest {
             assertThat(e).isNotInstanceOf(OptimisticLockingFailureException.class);
         }
         verify(service, times(2)).verify("t", "OWNER");
+    }
+
+    @Test
+    void aResendHittingAConcurrentSaveIsNotRetriedAndAnswersNeutral() {
+        AccountService service = mock(AccountService.class);
+        doThrow(new OptimisticLockingFailureException("concurrent"))
+                .when(service)
+                .resendPublic("a@b.c");
+        AccountVerificationController controller =
+                new AccountVerificationController(service, new AccountWebProperties(), CLOCK);
+
+        try {
+            controller.resendVerification(new ResendVerificationRequest("a@b.c"));
+        } catch (RuntimeException e) {
+            // only the (static) message lookup may fail here; a conflict must never surface
+            assertThat(e).isNotInstanceOf(OptimisticLockingFailureException.class);
+        }
+        verify(service, times(1)).resendPublic("a@b.c");
     }
 
     @Test

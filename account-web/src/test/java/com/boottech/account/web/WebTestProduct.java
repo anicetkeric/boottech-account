@@ -76,7 +76,13 @@ class WebTestProduct {
         final Map<String, AccountRecord> byUserId = new ConcurrentHashMap<>();
 
         @Override
-        public AccountRecord save(AccountRecord record) {
+        public AccountRecord insert(AccountRecord record) {
+            byUserId.put(record.userId(), record);
+            return record;
+        }
+
+        @Override
+        public AccountRecord update(AccountRecord record) {
             byUserId.put(record.userId(), record);
             return record;
         }
@@ -94,7 +100,8 @@ class WebTestProduct {
         }
 
         @Override
-        public List<AccountRecord> findPendingCreatedBefore(String process, Instant threshold, int limit) {
+        public List<AccountRecord> findPendingCreatedBefore(
+                String process, Instant threshold, AccountRecord after, int limit) {
             return byUserId.values().stream()
                     .filter(r -> r.status() == AccountStatus.PENDING_VERIFICATION)
                     .toList();
@@ -103,6 +110,18 @@ class WebTestProduct {
         @Override
         public void deleteByUserId(String userId) {
             byUserId.remove(userId);
+        }
+
+        @Override
+        public boolean deletePending(String userId, long version) {
+            AccountRecord current = byUserId.get(userId);
+            if (current == null
+                    || current.status() != AccountStatus.PENDING_VERIFICATION
+                    || current.version() != version) {
+                return false;
+            }
+            byUserId.remove(userId);
+            return true;
         }
     }
 

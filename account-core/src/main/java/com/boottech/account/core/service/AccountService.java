@@ -45,6 +45,12 @@ import com.boottech.account.core.token.VerificationTokenService;
 @Slf4j
 public class AccountService {
 
+    /** A cleanup run stops after this many consecutive records failing on a directory lookup or a database read. */
+    static final int MAX_CONSECUTIVE_FAILURES = 3;
+
+    /** A cleanup run examines at most this many times {@code batchSize} records. */
+    static final int MAX_EXAMINED_PER_BATCH = 10;
+
     private static final String RESEND_KEY_PREFIX = "resend:";
     private static final String ATTEMPT_KEY_PREFIX = "attempt:";
 
@@ -102,7 +108,7 @@ public class AccountService {
         String nonce = nonces.next();
         String token = tokens.issue(request.userId(), request.process(), nonce);
         Instant now = clock.instant();
-        AccountRecord saved = repository.save(new AccountRecord(
+        AccountRecord saved = repository.insert(new AccountRecord(
                 UUID.randomUUID(),
                 request.userId(),
                 emailHash,
@@ -146,7 +152,7 @@ public class AccountService {
         }
         AccountRecord record = resolved.record();
         directory.enableAndVerifyEmail(record.userId());
-        AccountRecord active = repository.save(record.withActive(clock.instant()));
+        AccountRecord active = repository.update(record.withActive(clock.instant()));
         sendWelcome(active);
         try {
             provisioningPort.afterVerification(active);
@@ -159,10 +165,11 @@ public class AccountService {
 
     /**
      * One-step invitation: sets the password, enables and verifies the user. Every refusal on the token is the same
-     * {@code TOKEN_INVALID} and counts as a failed attempt for the token's subject.
+     * {@code TOKEN_INVALID}; it counts as a failed attempt only for the subject of a validly signed token (a forged
+     * token counts against nobody).
      */
     public AcceptResult acceptInvitation(String token, String newPassword, String expectedProcess) {
-        String counterKey = tokens.peekSubject(token)
+        String counterKey = tokens.verifiedSubject(token)
                 .map(sub -> ATTEMPT_KEY_PREFIX + Hashing.sha256Hex(sub))
                 .orElse(null);
         if (counterKey != null) {
@@ -186,7 +193,7 @@ public class AccountService {
         AccountRecord record = resolved.record();
         directory.setPassword(record.userId(), newPassword);
         directory.enableAndVerifyEmail(record.userId());
-        AccountRecord active = repository.save(record.withActive(clock.instant()));
+        AccountRecord active = repository.update(record.withActive(clock.instant()));
         if (counterKey != null) {
             counters.resetFailedAttempts(counterKey);
         }
@@ -231,8 +238,15 @@ public class AccountService {
     }
 
     /**
-     * Deletes the pending records of the process older than its {@code unverified-ttl}. Never touches an {@code ACTIVE}
-     * record; one failing record is logged and skipped.
+     * Deletes the pending records of the process older than its {@code unverified-ttl}, oldest first. Never touches an
+     * {@code ACTIVE} record; one failing record is logged and skipped. {@code batchSize} is the page size and the
+     * maximum number of deletions of one run: skipped records are walked past (keyset paging), so they cannot starve
+     * the eligible records behind them. A directory user that no longer exists does not block the deletion; the deleter
+     * must tolerate it. A run is also bounded whatever the directory's state: it stops after
+     * {@value #MAX_CONSECUTIVE_FAILURES} consecutive records whose directory lookup or database read fails (the
+     * directory or the database is then presumably down; a record whose deleter throws is restored and does not count,
+     * so a few permanently failing records cannot block the eligible ones behind them) and after examining
+     * {@value #MAX_EXAMINED_PER_BATCH} times {@code batchSize} records; the next run starts again from the oldest.
      *
      * @param deleter product SPI; when null, the directory user is deleted
      * @return the number of records deleted
@@ -243,22 +257,106 @@ public class AccountService {
             throw new IllegalArgumentException("unverified-ttl is not configured for the process");
         }
         PendingAccountDeleter effective = deleter != null ? deleter : r -> directory.delete(r.userId());
-        List<AccountRecord> candidates =
-                repository.findPendingCreatedBefore(process, clock.instant().minus(ttl), batchSize);
+        var threshold = clock.instant().minus(ttl);
         int deleted = 0;
-        for (AccountRecord record : candidates) {
-            if (record.status() != AccountStatus.PENDING_VERIFICATION) {
-                continue;
+        int enabledButPending = 0;
+        int consecutiveFailures = 0;
+        long examined = 0;
+        long maxExamined = (long) MAX_EXAMINED_PER_BATCH * batchSize;
+        boolean stopped = false;
+        AccountRecord cursor = null;
+        while (deleted < batchSize && !stopped) {
+            List<AccountRecord> page = repository.findPendingCreatedBefore(process, threshold, cursor, batchSize);
+            for (AccountRecord candidate : page) {
+                cursor = candidate;
+                examined++;
+                try {
+                    switch (cleanupOne(candidate, effective)) {
+                        case DELETED -> deleted++;
+                        case ENABLED_BUT_PENDING -> enabledButPending++;
+                        case SKIPPED, DELETER_FAILED -> {}
+                    }
+                    consecutiveFailures = 0;
+                } catch (RuntimeException e) {
+                    consecutiveFailures++;
+                    LOGGER.warn("Cleanup skipped a record, recordId={}, error={}", candidate.id(), kind(e));
+                }
+                if (deleted < batchSize
+                        && (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES || examined >= maxExamined)) {
+                    stopped = true;
+                    LOGGER.warn(
+                            "Cleanup run stopped early, process={}, examined={}, deleted={}, consecutiveFailures={}",
+                            process,
+                            examined,
+                            deleted,
+                            consecutiveFailures);
+                    break;
+                }
+                if (deleted >= batchSize) {
+                    break;
+                }
             }
-            try {
-                effective.delete(record);
-                repository.deleteByUserId(record.userId());
-                deleted++;
-            } catch (RuntimeException e) {
-                LOGGER.warn("Cleanup skipped a record, recordId={}, error={}", record.id(), kind(e));
+            if (page.size() < batchSize) {
+                break;
             }
         }
+        if (enabledButPending > 0) {
+            LOGGER.error(
+                    "Cleanup found pending records whose directory user is already enabled, count={}, process={}:"
+                            + " a verification enabled the user but did not save the record; needs a human",
+                    enabledButPending,
+                    process);
+        }
         return deleted;
+    }
+
+    /**
+     * The candidate is a snapshot: re-read it, skip it unless still pending at the same version, skip it when the
+     * directory user is already enabled (a verification that enabled it but failed to save the record), then delete the
+     * row conditionally and call the deleter only if that row went. A deleter failure puts the row back.
+     */
+    private CleanupOutcome cleanupOne(AccountRecord candidate, PendingAccountDeleter deleter) {
+        AccountRecord record = repository.findByUserId(candidate.userId()).orElse(null);
+        if (record == null
+                || record.status() != AccountStatus.PENDING_VERIFICATION
+                || record.version() != candidate.version()) {
+            return CleanupOutcome.SKIPPED;
+        }
+        // Empty = the user is gone: proceed, the deleter tolerates it. A lookup failure throws and skips the record.
+        AccountUser user = directory.findUser(record.userId()).orElse(null);
+        if (user != null && user.enabled()) {
+            return CleanupOutcome.ENABLED_BUT_PENDING;
+        }
+        if (!repository.deletePending(record.userId(), record.version())) {
+            return CleanupOutcome.SKIPPED;
+        }
+        try {
+            deleter.delete(record);
+        } catch (RuntimeException e) {
+            restore(record);
+            LOGGER.warn("Cleanup skipped a record, recordId={}, error={}", record.id(), kind(e));
+            return CleanupOutcome.DELETER_FAILED;
+        }
+        return CleanupOutcome.DELETED;
+    }
+
+    private enum CleanupOutcome {
+        DELETED,
+        SKIPPED,
+        ENABLED_BUT_PENDING,
+        /** The deleter threw and the row was put back: a per-record failure, not a sign that the directory is down. */
+        DELETER_FAILED
+    }
+
+    private void restore(AccountRecord record) {
+        try {
+            repository.insert(record);
+        } catch (RuntimeException e) {
+            LOGGER.error(
+                    "Cleanup could not restore a record after a failed delete, recordId={}, error={}",
+                    record.id(),
+                    kind(e));
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -319,7 +417,7 @@ public class AccountService {
             LOGGER.warn("Verification email not sent, recordId={}, error={}", record.id(), kind(e));
             throw new AccountException(AccountErrorCode.SEND_FAILED);
         }
-        repository.save(record.withNewLink(Hashing.sha256Hex(nonce), clock.instant()));
+        repository.update(record.withNewLink(Hashing.sha256Hex(nonce), clock.instant()));
     }
 
     private void sendWelcome(AccountRecord record) {

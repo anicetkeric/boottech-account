@@ -97,16 +97,18 @@ class VerificationTokenServiceTest {
     }
 
     @Test
-    void garbageIsInvalidAndPeekSubjectReadsOnlyWellFormedTokens() {
+    void garbageIsInvalidAndVerifiedSubjectReadsOnlyValidlySignedTokens() {
         Fixture f = new Fixture();
 
         assertInvalid(() -> f.tokens.parse(null));
         assertInvalid(() -> f.tokens.parse(""));
         assertInvalid(() -> f.tokens.parse("not.a.jwt"));
-        assertThat(f.tokens.peekSubject("garbage")).isEmpty();
-        assertThat(f.tokens.peekSubject(null)).isEmpty();
+        assertThat(f.tokens.verifiedSubject("garbage")).isEmpty();
+        assertThat(f.tokens.verifiedSubject(null)).isEmpty();
         String forged = new Fixture(Fixture.OTHER_KEY, null).tokens.issue("u9", Fixture.OWNER, "n");
-        assertThat(f.tokens.peekSubject(forged)).contains("u9");
+        assertThat(f.tokens.verifiedSubject(forged)).isEmpty();
+        assertThat(f.tokens.verifiedSubject(f.tokens.issue("u9", Fixture.OWNER, "n")))
+                .contains("u9");
     }
 
     @Test

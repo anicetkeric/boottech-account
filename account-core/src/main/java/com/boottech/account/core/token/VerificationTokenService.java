@@ -5,13 +5,10 @@ package com.boottech.account.core.token;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.Base64;
 import java.util.Date;
 import java.util.Optional;
 import javax.crypto.SecretKey;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
@@ -35,7 +32,6 @@ public class VerificationTokenService {
     private final Clock clock;
     private final SecretKey signingKey;
     private final SecretKey previousKey;
-    private final ObjectMapper mapper = new ObjectMapper();
 
     public VerificationTokenService(AccountSettings settings, Clock clock) {
         this.settings = settings;
@@ -85,23 +81,20 @@ public class VerificationTokenService {
     }
 
     /**
-     * Reads the {@code sub} of a token WITHOUT checking the signature, only to key the failed-attempt counter. Never
-     * trust the result for anything else.
+     * The {@code sub} of a token whose signature is valid (current key, then previous key), read to key the
+     * failed-attempt counter. Reads nothing from the database or the directory. A forged, badly signed or expired token
+     * gives empty, so it counts against nobody.
      */
-    public Optional<String> peekSubject(String token) {
-        try {
-            String[] parts = token == null ? new String[0] : token.split("\\.");
-            if (parts.length != 3) {
-                return Optional.empty();
-            }
-            JsonNode payload = mapper.readTree(Base64.getUrlDecoder().decode(parts[1]));
-            JsonNode sub = payload.get("sub");
-            return sub != null && sub.isTextual() && !sub.asText().isBlank()
-                    ? Optional.of(sub.asText())
-                    : Optional.empty();
-        } catch (Exception e) {
+    public Optional<String> verifiedSubject(String token) {
+        if (token == null || token.isBlank()) {
             return Optional.empty();
         }
+        Claims claims = parseWith(signingKey, token);
+        if (claims == null && previousKey != null) {
+            claims = parseWith(previousKey, token);
+        }
+        String sub = claims == null ? null : claims.getSubject();
+        return sub == null || sub.isBlank() ? Optional.empty() : Optional.of(sub);
     }
 
     private Claims parseWith(SecretKey key, String token) {

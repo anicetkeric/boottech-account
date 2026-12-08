@@ -88,13 +88,28 @@ class AccountServiceAcceptInvitationTest {
     }
 
     @Test
-    void fiveFailedAttemptsLockTheSubjectEvenForTheValidLink() {
+    void forgedTokensCountAgainstNobodyAndNeverLockTheValidLink() {
         Fixture f = new Fixture();
         IssuedLink link = f.pendingInvitation();
         String forged = new Fixture(Fixture.OTHER_KEY, null).tokens.issue("u2", Fixture.INVITATION, "n");
 
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 8; i++) {
             assertThat(codeOf(() -> f.service.acceptInvitation(forged, PASSWORD, Fixture.INVITATION)))
+                    .isEqualTo(AccountErrorCode.TOKEN_INVALID);
+        }
+
+        assertThat(f.service.acceptInvitation(link.token(), PASSWORD, Fixture.INVITATION))
+                .isEqualTo(AcceptResult.ACCEPTED);
+    }
+
+    @Test
+    void fiveFailedAttemptsWithValidlySignedTokensLockTheSubjectEvenForTheValidLink() {
+        Fixture f = new Fixture();
+        IssuedLink link = f.pendingInvitation();
+        String oldNonce = f.tokens.issue("u2", Fixture.INVITATION, "not-the-current-nonce");
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(codeOf(() -> f.service.acceptInvitation(oldNonce, PASSWORD, Fixture.INVITATION)))
                     .isEqualTo(AccountErrorCode.TOKEN_INVALID);
         }
         int reads = f.repository.reads;

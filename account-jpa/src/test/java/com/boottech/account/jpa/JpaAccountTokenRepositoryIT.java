@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -64,7 +65,7 @@ class JpaAccountTokenRepositoryIT {
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
             AccountRecord record = pending("OWNER", Instant.now().truncatedTo(ChronoUnit.MICROS));
 
-            AccountRecord saved = repository.save(record);
+            AccountRecord saved = repository.insert(record);
 
             assertThat(saved).isEqualTo(record);
             assertThat(repository.findByUserId(record.userId())).contains(saved);
@@ -81,13 +82,13 @@ class JpaAccountTokenRepositoryIT {
     void anUpdateIncrementsTheVersionAndAStaleOneIsRefused() {
         database().run(context -> {
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
-            AccountRecord saved = repository.save(pending("OWNER", T0));
+            AccountRecord saved = repository.insert(pending("OWNER", T0));
 
-            AccountRecord active = repository.save(saved.withActive(T0.plusSeconds(5)));
+            AccountRecord active = repository.update(saved.withActive(T0.plusSeconds(5)));
 
             assertThat(active.version()).isEqualTo(1L);
             assertThat(active.status()).isEqualTo(AccountStatus.ACTIVE);
-            assertThatThrownBy(() -> repository.save(saved.withNewLink("m".repeat(64), T0.plusSeconds(6))))
+            assertThatThrownBy(() -> repository.update(saved.withNewLink("m".repeat(64), T0.plusSeconds(6))))
                     .isInstanceOf(OptimisticLockingFailureException.class)
                     .hasMessageNotContaining(saved.userId());
             assertThat(repository.findByUserId(saved.userId()).orElseThrow().status())
@@ -96,10 +97,46 @@ class JpaAccountTokenRepositoryIT {
     }
 
     @Test
+    void anUpdateOfADeletedRowIsRefusedAndDoesNotReinsertIt() {
+        database().run(context -> {
+            AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
+            AccountRecord saved = repository.insert(pending("OWNER", T0));
+            repository.deleteByUserId(saved.userId());
+
+            assertThatThrownBy(() -> repository.update(saved.withActive(T0.plusSeconds(5))))
+                    .isInstanceOf(OptimisticLockingFailureException.class);
+            assertThat(repository.findByUserId(saved.userId())).isEmpty();
+            assertThat(repository.findByEmailHash(saved.emailHash())).isEmpty();
+        });
+    }
+
+    @Test
+    void deletePendingGoesOnlyForAPendingRecordAtThatVersion() {
+        database().run(context -> {
+            AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
+            AccountRecord saved = repository.insert(pending("OWNER", T0));
+            AccountRecord active = repository.update(saved.withActive(T0.plusSeconds(5)));
+
+            assertThat(repository.deletePending(saved.userId(), saved.version()))
+                    .isFalse();
+            assertThat(repository.deletePending(saved.userId(), active.version()))
+                    .isFalse();
+            assertThat(repository.findByUserId(saved.userId())).isPresent();
+
+            AccountRecord pending = repository.insert(pending("OWNER", T0));
+            assertThat(repository.deletePending(pending.userId(), pending.version() + 1))
+                    .isFalse();
+            assertThat(repository.deletePending(pending.userId(), pending.version()))
+                    .isTrue();
+            assertThat(repository.findByUserId(pending.userId())).isEmpty();
+        });
+    }
+
+    @Test
     void theEmailHashAndTheUserAreUnique() {
         database().run(context -> {
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
-            AccountRecord first = repository.save(pending("OWNER", T0));
+            AccountRecord first = repository.insert(pending("OWNER", T0));
             AccountRecord sameEmail = pending("OWNER", T0);
             AccountRecord clash = new AccountRecord(
                     sameEmail.id(),
@@ -116,7 +153,7 @@ class JpaAccountTokenRepositoryIT {
                     0L,
                     null);
 
-            assertThatThrownBy(() -> repository.save(clash)).isInstanceOf(DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> repository.insert(clash)).isInstanceOf(DataIntegrityViolationException.class);
         });
     }
 
@@ -125,13 +162,13 @@ class JpaAccountTokenRepositoryIT {
         database().run(context -> {
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
             String process = "CLEANUP-" + UUID.randomUUID();
-            AccountRecord oldest = repository.save(pending(process, T0.minusSeconds(300)));
-            AccountRecord old = repository.save(pending(process, T0.minusSeconds(200)));
-            AccountRecord older = repository.save(pending(process, T0.minusSeconds(250)));
-            repository.save(pending(process, T0.plusSeconds(10)));
-            repository.save(
-                    repository.save(pending(process, T0.minusSeconds(400))).withActive(T0));
-            repository.save(pending("OTHER-" + UUID.randomUUID(), T0.minusSeconds(500)));
+            AccountRecord oldest = repository.insert(pending(process, T0.minusSeconds(300)));
+            AccountRecord old = repository.insert(pending(process, T0.minusSeconds(200)));
+            AccountRecord older = repository.insert(pending(process, T0.minusSeconds(250)));
+            repository.insert(pending(process, T0.plusSeconds(10)));
+            repository.update(
+                    repository.insert(pending(process, T0.minusSeconds(400))).withActive(T0));
+            repository.insert(pending("OTHER-" + UUID.randomUUID(), T0.minusSeconds(500)));
 
             List<AccountRecord> found = repository.findPendingCreatedBefore(process, T0, 10);
 
@@ -141,10 +178,33 @@ class JpaAccountTokenRepositoryIT {
     }
 
     @Test
+    void keysetPagingWalksPastTheRecordsAlreadyExamined() {
+        database().run(context -> {
+            AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
+            String process = "PAGING-" + UUID.randomUUID();
+            for (int i = 0; i < 5; i++) {
+                repository.insert(pending(process, T0.minusSeconds(100 - i / 2)));
+            }
+
+            List<AccountRecord> first = repository.findPendingCreatedBefore(process, T0, null, 2);
+            List<AccountRecord> second = repository.findPendingCreatedBefore(process, T0, first.getLast(), 2);
+            List<AccountRecord> third = repository.findPendingCreatedBefore(process, T0, second.getLast(), 2);
+
+            assertThat(first).hasSize(2);
+            assertThat(second).hasSize(2);
+            assertThat(third).hasSize(1);
+            assertThat(Stream.of(first, second, third).flatMap(List::stream))
+                    .extracting(AccountRecord::id)
+                    .doesNotHaveDuplicates()
+                    .hasSize(5);
+        });
+    }
+
+    @Test
     void deletesByUserIdAndToleratesAnAbsentOne() {
         database().run(context -> {
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
-            AccountRecord saved = repository.save(pending("OWNER", T0));
+            AccountRecord saved = repository.insert(pending("OWNER", T0));
 
             repository.deleteByUserId(saved.userId());
             repository.deleteByUserId("nobody");
@@ -158,7 +218,7 @@ class JpaAccountTokenRepositoryIT {
         JpaTestDatabase.jpa("email_verification").run(context -> {
             assertThat(context).hasNotFailed();
             AccountTokenRepositoryPort repository = context.getBean(AccountTokenRepositoryPort.class);
-            AccountRecord saved = repository.save(pending("OWNER", T0));
+            AccountRecord saved = repository.insert(pending("OWNER", T0));
 
             assertThat(repository.findByUserId(saved.userId())).contains(saved);
             assertThat(JpaTestDatabase.jdbc()
@@ -180,7 +240,7 @@ class JpaAccountTokenRepositoryIT {
     void timestampsAreStoredInUtc() {
         database().run(context -> {
             AccountRecord saved =
-                    context.getBean(AccountTokenRepositoryPort.class).save(pending("OWNER", T0));
+                    context.getBean(AccountTokenRepositoryPort.class).insert(pending("OWNER", T0));
             assertThat(JpaTestDatabase.jdbc()
                             .queryForObject(
                                     "select to_char(created_on, 'YYYY-MM-DD HH24:MI') from account_verification"

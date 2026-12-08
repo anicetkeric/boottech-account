@@ -26,9 +26,9 @@ import com.boottech.account.core.port.AccountTokenRepositoryPort;
 /**
  * {@link AccountTokenRepositoryPort} on PostgreSQL through JPA. Each call runs in a transaction, joining the caller's
  * one when it exists. Persistence errors are translated to Spring {@link DataAccessException} (a duplicate user or
- * email is a {@code DataIntegrityViolationException}). A save carrying a stale {@code version} fails with
- * {@link OptimisticLockingFailureException}: two concurrent verifications of the same record cannot both win. No Spring
- * Data repository is declared, so the product's own repository scanning is left untouched.
+ * email is a {@code DataIntegrityViolationException}). An update carrying a stale {@code version}, or whose row is
+ * gone, fails with {@link OptimisticLockingFailureException}: two concurrent verifications of the same record cannot
+ * both win. No Spring Data repository is declared, so the product's own repository scanning is left untouched.
  */
 public class JpaAccountTokenRepositoryAdapter implements AccountTokenRepositoryPort {
 
@@ -47,21 +47,26 @@ public class JpaAccountTokenRepositoryAdapter implements AccountTokenRepositoryP
     }
 
     @Override
-    public AccountRecord save(AccountRecord record) {
+    public AccountRecord insert(AccountRecord record) {
+        return translated(() -> writes.execute(status -> {
+            AccountEntity entity = new AccountEntity();
+            entity.setId(record.id());
+            apply(record, entity);
+            entityManager.persist(entity);
+            entityManager.flush();
+            return toRecord(entity);
+        }));
+    }
+
+    @Override
+    public AccountRecord update(AccountRecord record) {
         return translated(() -> writes.execute(status -> {
             AccountEntity entity = entityManager.find(AccountEntity.class, record.id());
-            if (entity == null) {
-                entity = new AccountEntity();
-                entity.setId(record.id());
-                apply(record, entity);
-                entityManager.persist(entity);
-            } else {
-                if (entity.getVersion() == null || entity.getVersion() != record.version()) {
-                    throw new OptimisticLockingFailureException(
-                            "Account record " + record.id() + " was changed concurrently");
-                }
-                apply(record, entity);
+            if (entity == null || entity.getVersion() == null || entity.getVersion() != record.version()) {
+                throw new OptimisticLockingFailureException(
+                        "Account record " + record.id() + " was changed or deleted concurrently");
             }
+            apply(record, entity);
             entityManager.flush();
             return toRecord(entity);
         }));
@@ -78,19 +83,30 @@ public class JpaAccountTokenRepositoryAdapter implements AccountTokenRepositoryP
     }
 
     @Override
-    public List<AccountRecord> findPendingCreatedBefore(String process, Instant threshold, int limit) {
-        return translated(() -> reads.execute(status -> entityManager
-                .createQuery(
-                        "select e from BoottechAccount e where e.process = :process and e.status = :status"
-                                + " and e.createdOn < :threshold order by e.createdOn",
-                        AccountEntity.class)
-                .setParameter("process", process)
-                .setParameter("status", AccountStatus.PENDING_VERIFICATION)
-                .setParameter("threshold", utc(threshold))
-                .setMaxResults(limit)
-                .getResultStream()
-                .map(JpaAccountTokenRepositoryAdapter::toRecord)
-                .toList()));
+    public List<AccountRecord> findPendingCreatedBefore(
+            String process, Instant threshold, AccountRecord after, int limit) {
+        return translated(() -> reads.execute(status -> {
+            var query = entityManager
+                    .createQuery(
+                            "select e from BoottechAccount e where e.process = :process and e.status = :status"
+                                    + " and e.createdOn < :threshold"
+                                    + (after == null
+                                            ? ""
+                                            : " and (e.createdOn > :afterOn"
+                                                    + " or (e.createdOn = :afterOn and e.id > :afterId))")
+                                    + " order by e.createdOn, e.id",
+                            AccountEntity.class)
+                    .setParameter("process", process)
+                    .setParameter("status", AccountStatus.PENDING_VERIFICATION)
+                    .setParameter("threshold", utc(threshold))
+                    .setMaxResults(limit);
+            if (after != null) {
+                query.setParameter("afterOn", utc(after.createdAt())).setParameter("afterId", after.id());
+            }
+            return query.getResultStream()
+                    .map(JpaAccountTokenRepositoryAdapter::toRecord)
+                    .toList();
+        }));
     }
 
     @Override
@@ -99,6 +115,18 @@ public class JpaAccountTokenRepositoryAdapter implements AccountTokenRepositoryP
                 .createQuery("delete from BoottechAccount e where e.userId = :userId")
                 .setParameter("userId", userId)
                 .executeUpdate()));
+    }
+
+    @Override
+    public boolean deletePending(String userId, long version) {
+        Integer count = translated(() -> writes.execute(status -> entityManager
+                .createQuery("delete from BoottechAccount e where e.userId = :userId and e.status = :status"
+                        + " and e.version = :version")
+                .setParameter("userId", userId)
+                .setParameter("status", AccountStatus.PENDING_VERIFICATION)
+                .setParameter("version", version)
+                .executeUpdate()));
+        return count != null && count == 1;
     }
 
     private Optional<AccountRecord> findOne(String attribute, String value) {

@@ -58,6 +58,9 @@ public final class Fakes {
         public boolean failEnable;
         public boolean failSetPassword;
         public boolean failDelete;
+        public boolean failGetUser;
+        /** Runs inside {@code getUser}, to simulate a concurrent change. */
+        public Runnable onGetUser;
 
         public void add(String id, String email) {
             users.put(id, new AccountUser(id, email, "Ana", "fr", false));
@@ -65,6 +68,12 @@ public final class Fakes {
 
         @Override
         public AccountUser getUser(String userId) {
+            if (onGetUser != null) {
+                onGetUser.run();
+            }
+            if (failGetUser) {
+                throw new IllegalStateException("keycloak down");
+            }
             return users.get(userId);
         }
 
@@ -86,6 +95,7 @@ public final class Fakes {
 
         @Override
         public void delete(String userId) {
+            // Port contract: a user already gone counts as success (no exception), like the Keycloak adapter.
             if (failDelete) {
                 throw new IllegalStateException("keycloak down");
             }

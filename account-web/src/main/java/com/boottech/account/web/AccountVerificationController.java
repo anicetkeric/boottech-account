@@ -71,10 +71,15 @@ public class AccountVerificationController {
     @NotIdempotent(reason = "guarded by the per-email resend counter")
     @PostMapping(AccountWebPaths.RESEND_VERIFICATION)
     public SuccessResponse resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
-        call(() -> {
-            accounts.resendPublic(request.email());
-            return null;
-        });
+        try {
+            translating(() -> {
+                accounts.resendPublic(request.email());
+                return null;
+            });
+        } catch (OptimisticLockingFailureException concurrent) {
+            // never retried (a second run would count twice and send a second email): the concurrent winner already
+            // sent a current link, so the answer stays the neutral 200
+        }
         return message(MessageConstants.SUCCESS_NEW_USER_SENT_EMAIL);
     }
 
@@ -104,16 +109,22 @@ public class AccountVerificationController {
     }
 
     /**
-     * Runs a use case, translating refusals. A concurrent save of the same record is retried once: the second run sees
-     * the record already active and answers like a second click.
+     * Runs verify or accept-invitation, translating refusals. A concurrent save of the same record is retried once: the
+     * second run sees the record already active and answers like a second click. Never used for resend.
      */
     private <T> T call(Supplier<T> useCase) {
-        try {
+        return translating(() -> {
             try {
                 return useCase.get();
             } catch (OptimisticLockingFailureException concurrent) {
                 return useCase.get();
             }
+        });
+    }
+
+    private <T> T translating(Supplier<T> useCase) {
+        try {
+            return useCase.get();
         } catch (AccountException e) {
             throw AccountErrorTranslator.translate(e, clock);
         }
