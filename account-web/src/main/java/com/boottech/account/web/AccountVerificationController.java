@@ -21,6 +21,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import com.boottech.account.core.error.AccountException;
+import com.boottech.account.core.model.AcceptResult;
+import com.boottech.account.core.model.VerifyResult;
 import com.boottech.account.core.service.AccountService;
 import com.boottech.account.web.dto.AcceptInvitationRequest;
 import com.boottech.account.web.dto.ResendVerificationRequest;
@@ -54,13 +56,15 @@ public class AccountVerificationController {
     @Operation(
             summary = "Verify the email of an account",
             description = "Verifies the link token; the same current link used again answers 200 too.")
-    @ApiResponse(responseCode = "200", description = "Verified, or already verified")
+    @ApiResponse(responseCode = "200", description = "Verified, or already verified (distinct message)")
     @ApiResponse(responseCode = "400", description = "Token invalid, record not found or invalid state")
     @NotIdempotent(reason = "credential: single-use verification token")
     @PostMapping(AccountWebPaths.VERIFY_EMAIL)
     public SuccessResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-        call(() -> accounts.verify(request.token(), properties.getVerifyProcess()));
-        return message(MessageConstants.SUCCESS_USER_EMAIL_VALIDATION);
+        VerifyResult result = call(() -> accounts.verify(request.token(), properties.getVerifyProcess()));
+        return result == VerifyResult.ALREADY_VERIFIED
+                ? message(MessageConstants.SUCCESS_ACCOUNT_ALREADY_VERIFIED)
+                : message(MessageConstants.SUCCESS_USER_EMAIL_VALIDATION);
     }
 
     @Operation(
@@ -87,21 +91,25 @@ public class AccountVerificationController {
             summary = "Accept an invitation",
             description = "Sets the password, verifies the email and enables the account in one call; the same current"
                     + " link used again answers 200 too.")
-    @ApiResponse(responseCode = "200", description = "Accepted, or already accepted")
+    @ApiResponse(responseCode = "200", description = "Accepted, or already accepted (distinct message)")
     @ApiResponse(responseCode = "400", description = "Token invalid, or password refused (field error on newPassword)")
     @ApiResponse(responseCode = "429", description = "Too many failed attempts, with the end of the lock")
     @NotIdempotent(reason = "credential: single-use invitation token")
     @PostMapping(AccountWebPaths.ACCEPT_INVITATION)
     public SuccessResponse acceptInvitation(@Valid @RequestBody AcceptInvitationRequest request)
             throws MethodArgumentNotValidException {
+        AcceptResult result;
         try {
-            call(() ->
+            result = call(() ->
                     accounts.acceptInvitation(request.token(), request.newPassword(), properties.getAcceptProcess()));
         } catch (BadRequestException e) {
             if (MessageConstants.ERROR_INVALID_PASSWORD.equals(e.getMessage())) {
                 throw passwordRefused(request);
             }
             throw e;
+        }
+        if (result == AcceptResult.ALREADY_DONE) {
+            return message(MessageConstants.SUCCESS_ACCOUNT_ALREADY_VERIFIED);
         }
         return SuccessResponse.builder()
                 .message(Translator.toLocale(MessageConstants.SUCCESS_ACTIVATION, new Object[] {"Account"}))

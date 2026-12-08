@@ -35,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountVerificationControllerTest {
 
     private static final String VERIFIED = "User email validation successful";
+    private static final String ALREADY_VERIFIED = "Account already verified. You can sign in.";
     private static final String SENT =
             "Invitation sent by e-mail. The user should check their spam or trash if they cannot find the email.";
     private static final String INVALID_TOKEN = "Invalid token";
@@ -103,7 +104,7 @@ class AccountVerificationControllerTest {
                     .andExpect(jsonPath("$.message").value(VERIFIED));
             web.post("/accounts/verify-email", body("token", link.token()))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.message").value(VERIFIED));
+                    .andExpect(jsonPath("$.message").value(ALREADY_VERIFIED));
         });
     }
 
@@ -158,7 +159,7 @@ class AccountVerificationControllerTest {
     }
 
     @Test
-    void acceptInvitationSetsThePasswordThenAnswersTheSame() {
+    void acceptInvitationSetsThePasswordThenAnswersAlreadyVerified() {
         withWeb(web -> {
             IssuedLink link = web.pending("u4", "INVITE");
             String json = "{\"token\":\"" + link.token() + "\",\"newPassword\":\"Sup3r-secret-pw\"}";
@@ -169,7 +170,9 @@ class AccountVerificationControllerTest {
             web.post("/accounts/accept-invitation", json)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Account activated"));
-            web.post("/accounts/accept-invitation", json).andExpect(status().isOk());
+            web.post("/accounts/accept-invitation", json)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value(ALREADY_VERIFIED));
             assertThat(web.context().getBean(WebTestProduct.Directory.class).passwords)
                     .containsEntry("u4", "Sup3r-secret-pw");
         });
