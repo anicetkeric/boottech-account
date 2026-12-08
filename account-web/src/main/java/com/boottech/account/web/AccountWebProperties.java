@@ -27,4 +27,11 @@ public class AccountWebProperties {
 
     /** Process key expected by {@code accept-invitation} (GAMOS: {@code USER_INVITATION}). */
     private String acceptProcess;
+
+    /**
+     * Password rule of {@code accept-invitation}: {@code minimal} (default, the starter's rule) or
+     * {@code valid-password} (boottech-web {@code @ValidPassword}, {@link ValidPasswordPolicy}). Read by
+     * {@link BootTechAccountPasswordPolicyAutoConfiguration}, independent of {@link #enabled}.
+     */
+    private String passwordPolicy = "minimal";
 }

@@ -26,6 +26,7 @@ import com.boottech.account.core.model.VerifyResult;
 import com.boottech.account.core.port.AccountEventPublisherPort;
 import com.boottech.account.core.port.AttemptCounterPort;
 import com.boottech.account.core.port.PasswordPolicyPort;
+import com.boottech.account.core.port.TenantProvisioningPort;
 import com.boottech.account.core.port.UserDirectoryPort;
 import com.boottech.account.core.service.AccountService;
 import com.boottech.account.core.settings.AccountSettings;
@@ -135,6 +136,27 @@ class BootTechAccountAutoConfigurationTest {
                         .rootCause()
                         .hasMessageContaining("processes.INVITE")
                         .hasMessageContaining("token-lifetime"));
+    }
+
+    @Test
+    void provisionsNothingByDefault() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(BootTechAccountAutoConfiguration.class))
+                .withBean(ProductPorts.Repository.class)
+                .withBean(ProductPorts.Mail.class)
+                .withBean(ProductPorts.Directory.class)
+                .withPropertyValues(
+                        "boottech.account.signing-key=" + KEY, "boottech.account.processes.OWNER.token-lifetime=1h")
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(TenantProvisioningPort.class)
+                        .hasSingleBean(AccountService.class));
+    }
+
+    @Test
+    void aProductProvisioningReplacesTheDefault() {
+        configured.run(context -> assertThat(context.getBean(TenantProvisioningPort.class))
+                .isInstanceOf(ProductPorts.Provisioning.class));
     }
 
     @Test

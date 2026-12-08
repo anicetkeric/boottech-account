@@ -38,11 +38,11 @@ import com.boottech.iam.port.UserIAMPort;
 /**
  * Wires {@link AccountService} from {@code boottech.account.*}.
  *
- * <p>The product provides {@link AccountTokenRepositoryPort} (or {@code account-jpa}), {@link VerificationMailPort} and
- * {@link TenantProvisioningPort}. Every other port has a replaceable default: the Keycloak directory when
- * {@code boottech-iam} is configured, Redis counters when a {@link StringRedisTemplate} exists (in-memory otherwise), a
- * CloudEvents published as Spring {@code AccountCloudEvent}s, the minimal password rule, UUID nonces and the system UTC
- * clock. Every default is {@code @ConditionalOnMissingBean}.
+ * <p>The product provides {@link AccountTokenRepositoryPort} (or {@code account-jpa}) and {@link VerificationMailPort}.
+ * Every other port has a replaceable default: {@link TenantProvisioningPort} does nothing (logged), the Keycloak
+ * directory when {@code boottech-iam} is configured, Redis counters when a {@link StringRedisTemplate} exists
+ * (in-memory otherwise), a CloudEvents published as Spring {@code AccountCloudEvent}s, the minimal password rule, UUID
+ * nonces and the system UTC clock. Every default is {@code @ConditionalOnMissingBean}.
  */
 @Slf4j
 @AutoConfiguration(
@@ -69,6 +69,16 @@ public class BootTechAccountAutoConfiguration {
     @ConditionalOnMissingBean
     public NonceGenerator accountNonceGenerator() {
         return NonceGenerator.uuid();
+    }
+
+    /**
+     * Default for a product with nothing to provision after a verification: logs the record id only. A product that
+     * provisions declares its own port (idempotent: the library never calls it twice for the same record).
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public TenantProvisioningPort accountNoProvisioning() {
+        return account -> LOGGER.info("No provisioning after verification, recordId={}", account.id());
     }
 
     @Bean
