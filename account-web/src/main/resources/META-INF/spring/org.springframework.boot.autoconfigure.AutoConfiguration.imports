@@ -1,1 +1,2 @@
 com.boottech.account.web.BootTechAccountWebAutoConfiguration
+com.boottech.account.web.BootTechAccountPasswordPolicyAutoConfiguration
