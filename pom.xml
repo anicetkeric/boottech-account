@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.boottech</groupId>
+    <artifactId>boottech-parent</artifactId>
+    <version>2.0.0-SNAPSHOT</version>
+    <relativePath/>
+  </parent>
+  <groupId>com.boottech</groupId>
+  <artifactId>boottech-account</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>boottech-account</name>
+  <description>Shared account verification library for BootTech products: signup, email verification, invitation acceptance</description>
+  <modules>
+    <module>account-core</module>
+    <module>account-spring-boot-starter</module>
+    <module>account-jpa</module>
+    <module>account-web</module>
+  </modules>
+  <properties>
+    <!-- ArchUnit is not managed by boottech-dependencies -->
+    <archunit.version>1.4.2</archunit.version>
+    <!-- boottech-data-jpa is not managed by boottech-dependencies -->
+    <boottech-data-jpa.version>2.0.0-SNAPSHOT</boottech-data-jpa.version>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-account-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-account-jpa</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-account-spring-boot-starter</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-account-web</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.boottech</groupId>
+        <artifactId>boottech-data-jpa</artifactId>
+        <version>${boottech-data-jpa.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit</artifactId>
+        <version>${archunit.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <build>
+    <plugins>
+      <!-- *IT (Testcontainers) on `mvn verify`, configured in boottech-parent -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
